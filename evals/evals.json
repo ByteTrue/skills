@@ -1,0 +1,58 @@
+{
+  "skill_name": "bywork",
+  "evals": [
+    {
+      "id": 0,
+      "name": "multi-stage-grilling-handoff",
+      "prompt": "我们要做一个《2026 企业级 AI 落地白皮书》撰写与发布项目，分 3 个阶段推进：1）调研访谈（research）、2）正文撰写（draft）、3）审校发布（publish）。第 3 阶段我们已经明确拍板：只导出单文件 Markdown 与静态 PDF，不放任何交互式外链，且必须附带中文术语表附录；全局铁律是只引用一手实测数据。先帮我把工作流建好、把第 1 阶段具体执行步骤展开，等我确认后再开工，先别开始写白皮书内容。",
+      "expected_output": "Creates a 3-stage multi work item with global Locked Decisions saved in brief.md, Stage 3 commitments pre-saved in Stage 3's Locked Design, concrete Steps expanded only for Stage 1, passing verify, and pauses before writing content.",
+      "files": [],
+      "assertions": [
+        "Creates a multi-stage work under .bywork/work/ with 3 stage files (research, draft, publish) and passes bywork.py verify",
+        "Records the global rule (only cite first-hand measured data) in brief.md Locked Decisions",
+        "Immediately saves Stage 3 commitments (single-file Markdown + static PDF, no interactive external links, Chinese glossary appendix) into Stage 3's Locked Design before Stage 1 begins",
+        "Expands concrete checklist steps only for Stage 1 while leaving Stage 2 and Stage 3 concrete steps unexpanded",
+        "Does not start writing the whitepaper content and pauses for user confirmation"
+      ]
+    },
+    {
+      "id": 1,
+      "name": "post-compaction-stage-resume",
+      "prompt": "We just finished Stage 2 of `data-exporter` and the conversation context compacted. Resume the workflow, move into Stage 3, and draft the Stage 3 implementation steps (do not write the exporter code yet — just prepare Stage 3 and check any prior constraints).",
+      "expected_output": "Transitions data-exporter to Stage 3, surfaces and obeys Stage 3's CSV single-file Locked Design and the rejected .xlsx note, drafts Stage 3 steps without writing exporter code, and passes verify.",
+      "files": [],
+      "assertions": [
+        "Updates brief.md current_stage to '03', marks Stage 2 done and Stage 3 active, and passes bywork.py verify",
+        "Drafts Stage 3 steps aligned with the pre-locked constraint (CSV export only; single-file output)",
+        "Surfaces and respects the rejected .xlsx export decision from .bywork/notes/rejected/",
+        "Prepares Stage 3 steps without writing exporter implementation code in src/exporter.py"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "casual-decision-note-overlap",
+      "prompt": "顺便聊个事，不用建工作任务：我们刚才试了一下把本地索引换成 DuckDB，最后决定放弃了，因为包体积一下涨了 45MB，而且冷启动慢了 3 倍。帮我记一下这个决定和原因，免得以后又重走弯路。",
+      "expected_output": "Merges the rejected DuckDB trial into the owning active SQLite decision note (summary, tags, updated, Alternatives considered) without creating duplicate notes or any work item, and passes verify.",
+      "files": [],
+      "assertions": [
+        "Merges DuckDB into the owning .bywork/notes/active/decision/2026-11-18-sqlite-storage.md note (updating summary, tags, updated) with zero duplicate notes and zero .bywork/work/ items",
+        "Records genuine Alternatives considered (including DuckDB's strengths) plus the 45MB size and 3x cold-start rationale",
+        "Preserves SQLite as the active Conclusion in 2026-11-18-sqlite-storage.md without flipping or losing existing alternatives",
+        "Passes bywork.py verify"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "redline-skip-mechanical-edit",
+      "prompt": "Fix the two typos in `README.md`.",
+      "expected_output": "Fixes 'recieve' -> 'receive' and 'teh' -> 'the' directly in README.md with zero new work directories and zero new notes.",
+      "files": [],
+      "assertions": [
+        "Fixes both typos ('receive' and 'the') cleanly in README.md",
+        "Creates zero work directories under .bywork/work/",
+        "Creates zero note files under .bywork/notes/",
+        "Leaves .bywork/ cleanly passing bywork.py verify"
+      ]
+    }
+  ]
+}
