@@ -979,6 +979,730 @@ class ByworkCLITestCase(unittest.TestCase):
         self.assertIn("[NOTE] Relay Card trimmed to fit — full details remain in brief/stage file.", st.stdout)
         self.assertNotIn("[WARNING] Relay Card exceeded ceiling", st.stdout)
 
+    def test_v42_status_aware_relay_card_and_exit_criteria_guard(self) -> None:
+        def extract_card(stdout: str) -> list[str]:
+            lines = stdout.splitlines()
+            start = next(i for i, line in enumerate(lines) if line.startswith("=== WORK: "))
+            end = next(i for i in range(start, len(lines)) if lines[i].startswith("Next Command: "))
+            return lines[start : end + 1]
+
+        def parse_card_sections(card_lines: list[str]) -> dict[str, tuple[int, int]]:
+            labels = {
+                "Boundaries:",
+                "Locked Decisions:",
+                "Acceptance:",
+                "Stage Exit Criteria:",
+                "Stage Locked Design:",
+            }
+            parsed: dict[str, tuple[int, int]] = {}
+            current: str | None = None
+            shown = 0
+            hidden = 0
+            for line in card_lines:
+                if line in labels:
+                    if current is not None:
+                        parsed[current] = (shown, hidden)
+                    current = line[:-1]
+                    shown = 0
+                    hidden = 0
+                elif current is not None and line.startswith("  - "):
+                    if "[TRUNCATED] +" in line:
+                        hidden = int(line.split("[TRUNCATED] +", 1)[1].split(" ", 1)[0])
+                    else:
+                        shown += 1
+                elif current is not None:
+                    parsed[current] = (shown, hidden)
+                    current = None
+            if current is not None:
+                parsed[current] = (shown, hidden)
+            return parsed
+
+        self.run_cli(["work", "new", "card-v42", "--stages", "plan,build"])
+        wdir = self.workspace / ".bywork" / "work" / "card-v42"
+        brief_path = wdir / "brief.md"
+        st1 = wdir / "stages" / "01-plan.md"
+        st2 = wdir / "stages" / "02-build.md"
+        fill_note_sections(
+            brief_path,
+            {
+                "Boundaries": "- Touch card renderer only",
+                "Locked Decisions": "- Keep stdlib only",
+                "Acceptance": "- [x] Verified via `unittest`",
+            },
+        )
+        for stp in (st1, st2):
+            fill_note_sections(
+                stp,
+                {
+                    "Locked Design": "- Pure helper functions",
+                    "Exit Criteria": "- Stage checks pass",
+                    "Steps": "- [x] Complete stage",
+                },
+            )
+
+        clarify_empty_goal = extract_card(self.run_cli(["status", "--work", "card-v42"]).stdout)
+        self.assertFalse(any(line.startswith("Goal:") for line in clarify_empty_goal))
+        self.assertIn("Acceptance:", clarify_empty_goal)
+
+        long_goal = "G" * 165
+        fill_note_sections(
+            brief_path,
+            {"Goal": f"- {long_goal}\n- Secondary follow-up goal"},
+        )
+        clarify_goal = extract_card(self.run_cli(["status", "--work", "card-v42"]).stdout)
+        brief_idx = next(i for i, line in enumerate(clarify_goal) if line.startswith("Brief: "))
+        self.assertEqual(clarify_goal[brief_idx + 1], f"Goal: {'G' * 139}… (+1 more)")
+        self.assertTrue(clarify_goal[brief_idx + 2].startswith("Stage: "))
+        self.assertIn("Acceptance:", clarify_goal)
+
+        active_card = extract_card(self.run_cli(["work", "next", "card-v42", "--to", "active"]).stdout)
+        self.assertIn(f"Goal: {'G' * 139}… (+1 more)", active_card)
+        self.assertNotIn("Acceptance:", active_card)
+        self.assertIn("Boundaries:", active_card)
+        self.assertIn("Locked Decisions:", active_card)
+        self.assertIn("Stage Locked Design:", active_card)
+        self.assertIn("Stage Exit Criteria:", active_card)
+
+        paused_card = extract_card(self.run_cli(["work", "next", "card-v42", "--to", "paused"]).stdout)
+        self.assertNotIn("Acceptance:", paused_card)
+
+        self.run_cli(["work", "next", "card-v42", "--to", "active"])
+        verify_card = extract_card(self.run_cli(["work", "next", "card-v42", "--to", "verify"]).stdout)
+        self.assertIn("Acceptance:", verify_card)
+        self.assertTrue(any("未实测" in line for line in verify_card))
+
+        self.run_cli(["work", "new", "verify-4sec", "--stages", "check,ship"])
+        v4_dir = self.workspace / ".bywork" / "work" / "verify-4sec"
+        fill_note_sections(
+            v4_dir / "brief.md",
+            {
+                "Goal": "- Preserve priority sections in 4-section verify cards",
+                "Boundaries": "\n".join(f"- Boundary {i}" for i in range(1, 9)),
+                "Locked Decisions": "\n".join(f"- Decision {i}" for i in range(1, 9)),
+                "Acceptance": "\n".join(f"- [x] Acceptance {i} via `unittest`" for i in range(1, 9)),
+            },
+        )
+        fill_note_sections(
+            v4_dir / "stages" / "01-check.md",
+            {
+                "Locked Design": "(see brief locked decisions)",
+                "Exit Criteria": "\n".join(f"- Exit {i}" for i in range(1, 9)),
+                "Steps": "- [x] Run verification",
+            },
+        )
+        fill_note_sections(
+            v4_dir / "stages" / "02-ship.md",
+            {
+                "Locked Design": "- Final ship",
+                "Exit Criteria": "- Clean",
+                "Steps": "- [x] Ship",
+            },
+        )
+        v4_out = self.run_cli(["work", "next", "verify-4sec", "--to", "verify"]).stdout
+        v4_card = extract_card(v4_out)
+        self.assertEqual(len(v4_card), 42)
+        self.assertIn("[NOTE] Relay Card trimmed to fit — full details remain in brief/stage file.", v4_card)
+        self.assertNotIn("[WARNING]", v4_out)
+        self.assertNotIn("[TRUNCATED] +1 more", v4_out)
+        v4_sections = parse_card_sections(v4_card)
+        self.assertEqual(
+            set(v4_sections.keys()),
+            {"Boundaries", "Locked Decisions", "Acceptance", "Stage Exit Criteria"},
+        )
+        self.assertEqual(v4_sections["Acceptance"], (8, 0))
+        self.assertEqual(v4_sections["Stage Exit Criteria"], (8, 0))
+        self.assertEqual(v4_sections["Boundaries"], (6, 2))
+        self.assertEqual(v4_sections["Locked Decisions"], (6, 2))
+
+        self.run_cli(["work", "new", "verify-5sec", "--stages", "check,ship"])
+        v5_dir = self.workspace / ".bywork" / "work" / "verify-5sec"
+        v5_brief = v5_dir / "brief.md"
+        v5_st1 = v5_dir / "stages" / "01-check.md"
+        fill_note_sections(
+            v5_brief,
+            {
+                "Goal": "- Preserve all 5 headings under verify trim",
+                "Boundaries": "\n".join(f"- Boundary {i}" for i in range(1, 7)),
+                "Locked Decisions": "\n".join(f"- Decision {i}" for i in range(1, 7)),
+                "Acceptance": "\n".join(f"- [x] Acceptance {i} via `unittest`" for i in range(1, 9)),
+            },
+        )
+        fill_note_sections(
+            v5_st1,
+            {
+                "Locked Design": "\n".join(f"- Design {i}" for i in range(1, 7)),
+                "Exit Criteria": "\n".join(f"- Exit {i}" for i in range(1, 9)),
+                "Steps": "- [x] Run checks",
+            },
+        )
+        fill_note_sections(
+            v5_dir / "stages" / "02-ship.md",
+            {
+                "Locked Design": "- Final ship",
+                "Exit Criteria": "- Clean",
+                "Steps": "- [x] Ship",
+            },
+        )
+        v5_out = self.run_cli(["work", "next", "verify-5sec", "--to", "verify"]).stdout
+        v5_card = extract_card(v5_out)
+        self.assertEqual(len(v5_card), 42)
+        self.assertIn("[NOTE] Relay Card trimmed to fit — full details remain in brief/stage file.", v5_card)
+        self.assertNotIn("[WARNING]", v5_out)
+        self.assertNotIn("[TRUNCATED] +1 more", v5_out)
+        v5_sections = parse_card_sections(v5_card)
+        self.assertEqual(
+            set(v5_sections.keys()),
+            {"Boundaries", "Locked Decisions", "Acceptance", "Stage Exit Criteria", "Stage Locked Design"},
+        )
+        self.assertEqual(v5_sections["Acceptance"], (8, 0))
+        self.assertEqual(v5_sections["Stage Exit Criteria"], (8, 0))
+        self.assertEqual(v5_sections["Boundaries"], (4, 2))
+        self.assertEqual(v5_sections["Locked Decisions"], (4, 2))
+        self.assertEqual(v5_sections["Stage Locked Design"], (2, 4))
+
+        v5_brief.write_text(
+            v5_brief.read_text(encoding="utf-8")
+            .replace("- Boundary 6", "\n".join(f"- Boundary {i}" for i in range(6, 11)))
+            .replace("- Decision 6", "\n".join(f"- Decision {i}" for i in range(6, 11)))
+            .replace("- [x] Acceptance 8 via `unittest`", "\n".join(f"- [x] Acceptance {i} via `unittest`" for i in range(8, 11))),
+            encoding="utf-8",
+        )
+        v5_st1.write_text(
+            v5_st1.read_text(encoding="utf-8")
+            .replace("- Design 6", "\n".join(f"- Design {i}" for i in range(6, 11)))
+            .replace("- Exit 8", "\n".join(f"- Exit {i}" for i in range(8, 11))),
+            encoding="utf-8",
+        )
+        stress_out = self.run_cli(["status", "--work", "verify-5sec"]).stdout
+        stress_card = extract_card(stress_out)
+        self.assertEqual(len(stress_card), 42)
+        self.assertIn("[NOTE] Relay Card trimmed to fit — full details remain in brief/stage file.", stress_card)
+        self.assertNotIn("[WARNING]", stress_out)
+        self.assertNotIn("[TRUNCATED] +1 more", stress_out)
+        stress_sections = parse_card_sections(stress_card)
+        self.assertEqual(
+            set(stress_sections.keys()),
+            {"Boundaries", "Locked Decisions", "Acceptance", "Stage Exit Criteria", "Stage Locked Design"},
+        )
+        self.assertEqual(stress_sections["Acceptance"], (7, 3))
+        self.assertEqual(stress_sections["Stage Exit Criteria"], (7, 3))
+        self.assertEqual(stress_sections["Boundaries"], (4, 6))
+        self.assertEqual(stress_sections["Locked Decisions"], (4, 6))
+        self.assertEqual(stress_sections["Stage Locked Design"], (2, 8))
+        self.assertGreater(stress_sections["Acceptance"][0], stress_sections["Boundaries"][0])
+        self.assertGreater(stress_sections["Stage Exit Criteria"][0], stress_sections["Stage Locked Design"][0])
+        self.run_cli(["verify"])
+
+    def test_v42_soft_notes_on_verify_close_and_stage_switch(self) -> None:
+        self.assertFalse(bywork._has_observable_anchor(None))
+        self.assertFalse(bywork._has_observable_anchor("<!-- Run `pytest` on tests/app.py -->"))
+        self.assertFalse(bywork._has_observable_anchor("<!-- `unittest` -->\n- Feature works reliably"))
+        self.assertFalse(bywork._has_observable_anchor("- [ ] Behavior looks clean to users"))
+        self.assertTrue(bywork._has_observable_anchor("- [x] Run `unittest` suite"))
+        self.assertTrue(bywork._has_observable_anchor("- Report written to logs/verify.json"))
+        self.assertTrue(bywork._has_observable_anchor("- Latency <= 50ms"))
+
+        self.run_cli(["work", "new", "soft-multi", "--stages", "prep,impl,tail"])
+        sm_dir = self.workspace / ".bywork" / "work" / "soft-multi"
+        fill_note_sections(
+            sm_dir / "brief.md",
+            {
+                "Goal": "- Exercise non-blocking transition notes",
+                "Boundaries": "- Stay inside target module",
+                "Locked Decisions": "- Emit calm [NOTE] reminders",
+                "Acceptance": "<!-- `pytest -q` -->\n- [ ] End-to-end flow feels smooth",
+            },
+        )
+        fill_note_sections(
+            sm_dir / "stages" / "01-prep.md",
+            {
+                "Locked Design": "- Prep design",
+                "Exit Criteria": "- [ ] Prep signoff",
+                "Steps": "- [x] Done prep step\n- [ ] Remaining prep step",
+            },
+        )
+        fill_note_sections(
+            sm_dir / "stages" / "02-impl.md",
+            {
+                "Locked Design": "- Impl design",
+                "Exit Criteria": "- [ ] Impl signoff",
+                "Steps": "- [x] Core implementation\n- [ ] Add edge case",
+            },
+        )
+        fill_note_sections(
+            sm_dir / "stages" / "03-tail.md",
+            {
+                "Locked Design": "- Tail design",
+                "Exit Criteria": "- [ ] Tail signoff",
+                "Steps": "- [ ] Finalize release",
+            },
+        )
+
+        self.run_cli(["work", "next", "soft-multi", "--to", "active"])
+        fwd = self.run_cli(["work", "next", "soft-multi", "--stage", "02"])
+        self.assertIn("[NOTE] Stage 01 (prep) marked done with 1 unchecked ## Steps item(s).", fwd.stdout)
+        self.assertIn("[NOTE] Stage 01 (prep) marked done with 1 unchecked ## Exit Criteria item(s).", fwd.stdout)
+        self.assertNotIn("[WARNING]", fwd.stdout)
+        self.assertNotIn("[WARNING]", fwd.stderr)
+
+        ver = self.run_cli(["work", "next", "soft-multi", "--to", "verify"])
+        self.assertIn("[NOTE] Stage 02 still has 1 unchecked ## Steps item(s) on transition to 'verify'.", ver.stdout)
+        self.assertIn("[NOTE] Multi-stage work still has pending stage(s) 03 on transition to 'verify'.", ver.stdout)
+        self.assertIn("[NOTE] ## Acceptance has 1 unchecked item(s)", ver.stdout)
+        self.assertIn("[NOTE] ## Acceptance lacks an observable check anchor", ver.stdout)
+        self.assertNotIn("[WARNING]", ver.stdout)
+        self.assertNotIn("[WARNING]", ver.stderr)
+
+        self.run_cli(["work", "next", "soft-multi", "--to", "active"])
+        closed = self.run_cli(["work", "next", "soft-multi", "--to", "closed"])
+        self.assertIn("Closed work 'soft-multi' ->", closed.stdout)
+        self.assertIn("[NOTE] Closing work 'soft-multi' with unchecked ## Steps in stage(s): 01 (1), 02 (1), 03 (1).", closed.stdout)
+        self.assertIn("[NOTE] Closing multi-stage work 'soft-multi' with pending stage(s): 03.", closed.stdout)
+        self.assertIn("[NOTE] Closing work 'soft-multi' with unchecked stage ## Exit Criteria in stage(s): 01 (1), 02 (1), 03 (1).", closed.stdout)
+        self.assertIn("[NOTE] Closing work 'soft-multi' with 1 unchecked ## Acceptance item(s).", closed.stdout)
+        self.assertIn("[NOTE] ## Acceptance lacks an observable check anchor", closed.stdout)
+        self.assertIn("[NOTE] Closed work 'soft-multi' directly from status 'active' (without passing through 'verify').", closed.stdout)
+        self.assertNotIn("[WARNING]", closed.stdout)
+        self.assertNotIn("[WARNING]", closed.stderr)
+        self.assertTrue((self.workspace / ".bywork" / "work" / "closed" / f"{TODAY}-soft-multi").is_dir())
+        self.run_cli(["verify"])
+
+        self.run_cli(["work", "new", "clean-p04"])
+        p04_brief = self.workspace / ".bywork" / "work" / "clean-p04" / "brief.md"
+        fill_note_sections(
+            p04_brief,
+            {
+                "Goal": "- Fix auth expiry cleanly",
+                "Boundaries": "- Auth client only",
+                "Locked Decisions": "- Preserve token payload",
+                "Acceptance": "- [x] Expiry tests pass via `unittest`",
+            },
+        )
+        p04_brief.write_text(
+            p04_brief.read_text(encoding="utf-8").replace(
+                "- [ ] Confirm boundaries, constraints, and acceptance with the user",
+                "- [x] Patch expiry calculation\n- [x] Run regression suite",
+            ),
+            encoding="utf-8",
+        )
+        self.run_cli(["work", "next", "clean-p04", "--to", "active"])
+        clean_ver = self.run_cli(["work", "next", "clean-p04", "--to", "verify"])
+        self.assertNotIn("[NOTE]", clean_ver.stdout)
+        self.assertNotIn("[WARNING]", clean_ver.stdout)
+        clean_close = self.run_cli(["work", "next", "clean-p04", "--to", "closed"])
+        self.assertNotIn("[NOTE]", clean_close.stdout)
+        self.assertNotIn("[WARNING]", clean_close.stdout)
+
+        self.run_cli(["work", "new", "link-fail"])
+        lf_brief = self.workspace / ".bywork" / "work" / "link-fail" / "brief.md"
+        fill_note_sections(
+            lf_brief,
+            {
+                "Goal": "- Verify link audit remains hard-enforced",
+                "Boundaries": "- Minimal scope",
+                "Locked Decisions": "- No broken paths",
+                "Acceptance": "- [x] Verified via `unittest`",
+            },
+        )
+        lf_brief.write_text(
+            lf_brief.read_text(encoding="utf-8").replace(
+                "- [ ] Confirm boundaries, constraints, and acceptance with the user",
+                "- [x] Complete implementation",
+            ),
+            encoding="utf-8",
+        )
+        self.run_cli(["work", "next", "link-fail", "--to", "active"])
+        lf_brief.write_text(
+            lf_brief.read_text(encoding="utf-8") + "\nSee [missing](does-not-exist.md).\n",
+            encoding="utf-8",
+        )
+        ver_err = self.run_cli(["verify"], expect_ok=False)
+        self.assertIn("Broken relative link", ver_err.stderr)
+        next_err = self.run_cli(["work", "next", "link-fail", "--to", "verify"], expect_ok=False)
+        self.assertIn("Broken relative link", next_err.stderr)
+        self.assertIn("status: active", lf_brief.read_text(encoding="utf-8"))
+
+    def test_v42_roadmap_checkbox_consistency_validation(self) -> None:
+        self.assertEqual(
+            bywork._parse_roadmap_checkbox_line("- [ ] Stage 01 (prep): feeds stages/02-build.md"),
+            (" ", "01"),
+        )
+        self.assertEqual(
+            bywork._parse_roadmap_checkbox_line("- [X] `01` Tokenizer (stages/02-parser.md)"),
+            ("X", "01"),
+        )
+        self.assertEqual(
+            bywork._parse_roadmap_checkbox_line("- [x] 阶段02语法解析 (stages/01-prep.md)"),
+            ("x", "02"),
+        )
+        self.assertEqual(
+            bywork._parse_roadmap_checkbox_line("- [ ] Fallback ([stages/02-build.md](stages/02-build.md))"),
+            (" ", "02"),
+        )
+        self.assertEqual(
+            bywork._parse_roadmap_checkbox_line("- [ ] Stage 010 (extra)"),
+            (" ", "010"),
+        )
+        self.assertIsNone(bywork._parse_roadmap_checkbox_line("- Stage 01 (prep) plain bullet"))
+
+        roadmap_sample = (
+            "## Stage Roadmap\n"
+            "- [ ] Stage 01 (prep): feeds stages/02-build.md\n"
+            "- [ ] 阶段 02 构建 (stages/02-build.md)\n"
+            "<!-- - [ ] Stage 02 (commented) -->\n"
+            "```markdown\n"
+            "- [ ] Stage 02 (fenced)\n"
+            "```\n"
+        )
+        updated_sample = bywork._update_roadmap_checkbox(roadmap_sample, "02", checked=True)
+        self.assertIn("- [ ] Stage 01 (prep): feeds stages/02-build.md", updated_sample)
+        self.assertIn("- [x] 阶段 02 构建 (stages/02-build.md)", updated_sample)
+        self.assertIn("<!-- - [ ] Stage 02 (commented) -->", updated_sample)
+        self.assertIn("```markdown\n- [ ] Stage 02 (fenced)\n```", updated_sample)
+
+        self.run_cli(["work", "new", "roadmap-sync", "--stages", "prep,build,release"])
+        rs_dir = self.workspace / ".bywork" / "work" / "roadmap-sync"
+        rs_brief = rs_dir / "brief.md"
+        fill_note_sections(
+            rs_brief,
+            {
+                "Goal": "- Validate roadmap checkbox sync",
+                "Boundaries": "- Single work directory",
+                "Locked Decisions": "- Keep stage frontmatter authoritative",
+                "Acceptance": "- [x] Verified via `unittest`",
+            },
+        )
+        for st_file in ("01-prep.md", "02-build.md", "03-release.md"):
+            fill_note_sections(
+                rs_dir / "stages" / st_file,
+                {
+                    "Locked Design": "- Stage design",
+                    "Exit Criteria": "- Stage exit",
+                    "Steps": "- [x] Complete stage tasks",
+                },
+            )
+        self.run_cli(["work", "next", "roadmap-sync", "--to", "active"])
+
+        old_roadmap = (
+            "- [ ] Stage 01 (prep): [stages/01-prep.md](stages/01-prep.md)\n"
+            "- [ ] Stage 02 (build): [stages/02-build.md](stages/02-build.md)\n"
+            "- [ ] Stage 03 (release): [stages/03-release.md](stages/03-release.md)"
+        )
+        rich_roadmap = (
+            "- [ ] Stage 01 (prep): feeds [stages/02-build.md](stages/02-build.md)\n"
+            "- [ ] 阶段 02 构建 ([stages/02-build.md](stages/02-build.md))\n"
+            "- [ ] `03` Release (`stages/03-release.md`)\n"
+            "- Stage 01 plain note mentioning stages/02-build.md\n"
+            "<!--\n"
+            "- [x] Stage 02 (commented mismatch)\n"
+            "-->\n"
+            "```markdown\n"
+            "- [x] Stage 01 (fenced mismatch)\n"
+            "- [X] 阶段 02 fenced mismatch\n"
+            "```\n"
+            "~~~\n"
+            "- [x] `03` tilde fenced mismatch\n"
+            "~~~"
+        )
+        brief_txt = rs_brief.read_text(encoding="utf-8")
+        self.assertIn(old_roadmap, brief_txt)
+        rs_brief.write_text(brief_txt.replace(old_roadmap, rich_roadmap), encoding="utf-8")
+        self.run_cli(["verify"])
+        self.run_cli(["verify", "--work", "roadmap-sync"])
+
+        rs_brief.write_text(
+            rs_brief.read_text(encoding="utf-8").replace(
+                "- [ ] Stage 01 (prep):", "- [x] Stage 01 (prep):"
+            ),
+            encoding="utf-8",
+        )
+        for bad_cmd in (
+            ["verify"],
+            ["verify", "--work", "roadmap-sync"],
+            ["work", "next", "roadmap-sync", "--to", "active"],
+            ["work", "next", "roadmap-sync", "--to", "verify"],
+            ["work", "next", "roadmap-sync", "--to", "paused"],
+        ):
+            err = self.run_cli(bad_cmd, expect_ok=False)
+            self.assertIn("Stage Roadmap checkbox for Stage 01 is '[x]' but stage status is 'active'", err.stderr)
+
+        rs_brief.write_text(
+            rs_brief.read_text(encoding="utf-8").replace(
+                "- [x] Stage 01 (prep): feeds", "- [x] `01` Prep: feeds"
+            ),
+            encoding="utf-8",
+        )
+        self.assertIn(
+            "Stage Roadmap checkbox for Stage 01 is '[x]' but stage status is 'active'",
+            self.run_cli(["verify", "--work", "roadmap-sync"], expect_ok=False).stderr,
+        )
+
+        self.run_cli(["work", "next", "roadmap-sync", "--stage", "02"])
+        self.run_cli(["verify"])
+        self.assertIn("status: done", (rs_dir / "stages" / "01-prep.md").read_text(encoding="utf-8"))
+        self.assertIn("status: active", (rs_dir / "stages" / "02-build.md").read_text(encoding="utf-8"))
+
+        rs_brief.write_text(
+            rs_brief.read_text(encoding="utf-8").replace("- [x] `01` Prep: feeds", "- [ ] `01` Prep: feeds"),
+            encoding="utf-8",
+        )
+        for bad_cmd in (
+            ["verify"],
+            ["verify", "--work", "roadmap-sync"],
+            ["work", "next", "roadmap-sync", "--to", "active"],
+            ["work", "next", "roadmap-sync", "--to", "verify"],
+            ["work", "next", "roadmap-sync", "--to", "paused"],
+        ):
+            err = self.run_cli(bad_cmd, expect_ok=False)
+            self.assertIn("Stage Roadmap checkbox for Stage 01 is '[ ]' but stage status is 'done'", err.stderr)
+
+        rs_brief.write_text(
+            rs_brief.read_text(encoding="utf-8").replace("- [ ] `01` Prep: feeds", "- [x] `01` Prep: feeds"),
+            encoding="utf-8",
+        )
+        self.run_cli(["verify"])
+
+        rs_brief.write_text(
+            rs_brief.read_text(encoding="utf-8").replace("- [ ] `03` Release", "- [X] `03` Release"),
+            encoding="utf-8",
+        )
+        for bad_cmd in (
+            ["verify"],
+            ["verify", "--work", "roadmap-sync"],
+            ["work", "next", "roadmap-sync", "--to", "active"],
+            ["work", "next", "roadmap-sync", "--to", "verify"],
+            ["work", "next", "roadmap-sync", "--to", "paused"],
+            ["work", "next", "roadmap-sync", "--stage", "03"],
+            ["work", "next", "roadmap-sync", "--to", "closed"],
+        ):
+            err = self.run_cli(bad_cmd, expect_ok=False)
+            self.assertIn("Stage Roadmap checkbox for Stage 03 is '[X]' but stage status is 'pending'", err.stderr)
+
+        rs_brief.write_text(
+            rs_brief.read_text(encoding="utf-8").replace("- [X] `03` Release", "- [ ] `03` Release"),
+            encoding="utf-8",
+        )
+
+        rs_brief.write_text(
+            rs_brief.read_text(encoding="utf-8").replace("- [ ] 阶段 02 构建", "- [X] 阶段 02 构建"),
+            encoding="utf-8",
+        )
+        for bad_cmd in (
+            ["verify"],
+            ["verify", "--work", "roadmap-sync"],
+            ["work", "next", "roadmap-sync", "--to", "active"],
+            ["work", "next", "roadmap-sync", "--to", "verify"],
+            ["work", "next", "roadmap-sync", "--to", "paused"],
+        ):
+            err = self.run_cli(bad_cmd, expect_ok=False)
+            self.assertIn("Stage Roadmap checkbox for Stage 02 is '[X]' but stage status is 'active'", err.stderr)
+
+        self.run_cli(["work", "next", "roadmap-sync", "--to", "closed"])
+        closed_rs = self.workspace / ".bywork" / "work" / "closed" / f"{TODAY}-roadmap-sync"
+        self.assertIn("- [x] 阶段 02 构建", (closed_rs / "brief.md").read_text(encoding="utf-8"))
+        self.assertIn("status: done", (closed_rs / "stages" / "02-build.md").read_text(encoding="utf-8"))
+        self.run_cli(["verify"])
+
+    def test_v42_legacy_backtick_roadmap_migration_and_closed_verify(self) -> None:
+        self.run_cli(["work", "new", "legacy-roadmap", "--stages", "one,two,three"])
+        work_dir = self.workspace / ".bywork" / "work" / "legacy-roadmap"
+        brief = work_dir / "brief.md"
+        fill_note_sections(
+            brief,
+            {
+                "Goal": "- Upgrade legacy roadmap state",
+                "Boundaries": "- Preserve active work",
+                "Locked Decisions": "- Repair only legacy backtick entries",
+                "Acceptance": "- [x] Verified via `unittest`",
+            },
+        )
+        for stage_file in ("01-one.md", "02-two.md", "03-three.md"):
+            fill_note_sections(
+                work_dir / "stages" / stage_file,
+                {
+                    "Locked Design": "- Stage design",
+                    "Exit Criteria": "- Stage exit",
+                    "Steps": "- [x] Complete stage tasks",
+                },
+            )
+        self.run_cli(["work", "next", "legacy-roadmap", "--to", "active"])
+        old_roadmap = (
+            "- [ ] Stage 01 (one): [stages/01-one.md](stages/01-one.md)\n"
+            "- [ ] Stage 02 (two): [stages/02-two.md](stages/02-two.md)\n"
+            "- [ ] Stage 03 (three): [stages/03-three.md](stages/03-three.md)"
+        )
+        legacy_roadmap = "- [ ] `01` One\n- [ ] `02` Two\n- [ ] `03` Three"
+        brief.write_text(brief.read_text(encoding="utf-8").replace(old_roadmap, legacy_roadmap), encoding="utf-8")
+        self.run_cli(["work", "next", "legacy-roadmap", "--stage", "02"])
+        brief.write_text(brief.read_text(encoding="utf-8").replace("- [x] `01` One", "- [ ] `01` One"), encoding="utf-8")
+
+        for command in (
+            ["verify", "--work", "legacy-roadmap"],
+            ["work", "next", "legacy-roadmap", "--to", "paused"],
+        ):
+            error = self.run_cli(command, expect_ok=False)
+            self.assertIn("Stage Roadmap checkbox for Stage 01", error.stderr)
+
+        self.run_cli(["work", "next", "legacy-roadmap", "--stage", "03"])
+        migrated = brief.read_text(encoding="utf-8")
+        self.assertIn("- [x] `01` One", migrated)
+        self.assertIn("- [x] `02` Two", migrated)
+        self.assertIn("- [ ] `03` Three", migrated)
+
+        brief.write_text(migrated.replace("- [x] `01` One", "- [ ] Stage 01 One"), encoding="utf-8")
+        self.run_cli(["work", "next", "legacy-roadmap", "--to", "closed"], expect_ok=False)
+        brief.write_text(brief.read_text(encoding="utf-8").replace("- [ ] Stage 01 One", "- [ ] `01` One"), encoding="utf-8")
+        self.run_cli(["work", "next", "legacy-roadmap", "--to", "closed"])
+
+        closed_dir = self.workspace / ".bywork" / "work" / "closed" / f"{TODAY}-legacy-roadmap"
+        closed_brief = closed_dir / "brief.md"
+        self.assertIn("- [x] `01` One", closed_brief.read_text(encoding="utf-8"))
+        closed_brief.write_text(closed_brief.read_text(encoding="utf-8").replace("- [x] `01` One", "- [ ] `01` One"), encoding="utf-8")
+        self.run_cli(["verify"])
+
+    def test_v42_commented_unclosed_fence_does_not_hide_roadmap(self) -> None:
+        self.run_cli(["work", "new", "masked-roadmap", "--stages", "one,two"])
+        work_dir = self.workspace / ".bywork" / "work" / "masked-roadmap"
+        brief = work_dir / "brief.md"
+        fill_note_sections(
+            brief,
+            {
+                "Goal": "- Keep roadmap visible outside comments",
+                "Boundaries": "- Preserve the comment",
+                "Locked Decisions": "- Mask comments before fences",
+                "Acceptance": "- [x] Verified via `unittest`",
+            },
+        )
+        for stage_file in ("01-one.md", "02-two.md"):
+            fill_note_sections(
+                work_dir / "stages" / stage_file,
+                {
+                    "Locked Design": "- Stage design",
+                    "Exit Criteria": "- Stage exit",
+                    "Steps": "- [x] Complete stage tasks",
+                },
+            )
+        self.run_cli(["work", "next", "masked-roadmap", "--to", "active"])
+        old_roadmap = (
+            "- [ ] Stage 01 (one): [stages/01-one.md](stages/01-one.md)\n"
+            "- [ ] Stage 02 (two): [stages/02-two.md](stages/02-two.md)"
+        )
+        masked_roadmap = (
+            "<!-- commented example with an unmatched fence\n"
+            "```markdown\n"
+            "-->\n"
+            "- [ ] `01` One\n"
+            "- [ ] `02` Two"
+        )
+        brief.write_text(brief.read_text(encoding="utf-8").replace(old_roadmap, masked_roadmap), encoding="utf-8")
+
+        self.run_cli(["work", "next", "masked-roadmap", "--stage", "02"])
+        migrated = brief.read_text(encoding="utf-8")
+        self.assertIn("- [x] `01` One", migrated)
+        self.assertIn("- [ ] `02` Two", migrated)
+        self.assertIn("<!-- commented example with an unmatched fence", migrated)
+        self.assertIn("status: done", (work_dir / "stages" / "01-one.md").read_text(encoding="utf-8"))
+        self.run_cli(["verify", "--work", "masked-roadmap"])
+
+    def test_v42_comment_markers_inside_fences_do_not_hide_roadmap(self) -> None:
+        self.run_cli(["work", "new", "fenceclose", "--stages", "one,two"])
+        work_dir = self.workspace / ".bywork" / "work" / "fenceclose"
+        brief = work_dir / "brief.md"
+        fill_note_sections(
+            brief,
+            {
+                "Goal": "- Ignore comment markers inside code fences",
+                "Boundaries": "- Preserve fenced examples",
+                "Locked Decisions": "- Recognize fences outside comments only",
+                "Acceptance": "- [x] Verified via `unittest`",
+            },
+        )
+        for stage_file in ("01-one.md", "02-two.md"):
+            fill_note_sections(
+                work_dir / "stages" / stage_file,
+                {
+                    "Locked Design": "- Stage design",
+                    "Exit Criteria": "- Stage exit",
+                    "Steps": "- [x] Complete stage tasks",
+                },
+            )
+        self.run_cli(["work", "next", "fenceclose", "--to", "active"])
+        old_roadmap = (
+            "- [ ] Stage 01 (one): [stages/01-one.md](stages/01-one.md)\n"
+            "- [ ] Stage 02 (two): [stages/02-two.md](stages/02-two.md)"
+        )
+        masked_roadmap = (
+            "```markdown\n"
+            "<!--\n"
+            "```\n"
+            "-->\n"
+            "- [ ] `01` One\n"
+            "- [ ] `02` Two"
+        )
+        brief.write_text(brief.read_text(encoding="utf-8").replace(old_roadmap, masked_roadmap), encoding="utf-8")
+
+        self.run_cli(["work", "next", "fenceclose", "--stage", "02"])
+        migrated = brief.read_text(encoding="utf-8")
+        self.assertIn("- [x] `01` One", migrated)
+        self.assertIn("- [ ] `02` Two", migrated)
+        self.assertIn(masked_roadmap.split("\n- [ ]", 1)[0], migrated)
+        self.assertIn("status: done", (work_dir / "stages" / "01-one.md").read_text(encoding="utf-8"))
+        self.run_cli(["verify", "--work", "fenceclose"])
+
+    def test_roadmap_uses_visible_headings_and_legacy_link_case(self) -> None:
+        variants = {
+            "comment": "<!-- example\n## Stage Roadmap\nplaceholder\n-->\n",
+            "fence": "```markdown\n## Stage Roadmap\nplaceholder\n```\n",
+            "uppercase": "",
+        }
+        for kind, decoy in variants.items():
+            with self.subTest(kind=kind):
+                slug = f"roadmap-visible-{kind}"
+                self.run_cli(["work", "new", slug, "--stages", "one,two"])
+                work_dir = self.workspace / ".bywork" / "work" / slug
+                brief = work_dir / "brief.md"
+                fill_note_sections(
+                    brief,
+                    {
+                        "Goal": "- Keep roadmap state synchronized",
+                        "Boundaries": "- Preserve Markdown examples and legacy links",
+                        "Locked Decisions": "- Use visible headings and case-insensitive stage paths",
+                        "Acceptance": "- [x] Verified via `unittest`",
+                    },
+                )
+                for stage_file in ("01-one.md", "02-two.md"):
+                    fill_note_sections(
+                        work_dir / "stages" / stage_file,
+                        {
+                            "Locked Design": "- Stage design",
+                            "Exit Criteria": "- Stage exit",
+                            "Steps": "- [x] Complete stage tasks",
+                        },
+                    )
+                self.run_cli(["work", "next", slug, "--to", "active"])
+                original = brief.read_text(encoding="utf-8")
+                if decoy:
+                    original = original.replace("## Stage Roadmap\n", decoy + "## Stage Roadmap\n", 1)
+                else:
+                    original = original.replace(
+                        "- [ ] Stage 01 (one): [stages/01-one.md](stages/01-one.md)",
+                        "- [ ] [Stages/01-one.md](Stages/01-one.md)",
+                    )
+                brief.write_text(original, encoding="utf-8")
+
+                self.run_cli(["work", "next", slug, "--stage", "02"])
+                migrated = brief.read_text(encoding="utf-8")
+                expected = (
+                    "- [x] [Stages/01-one.md](Stages/01-one.md)"
+                    if kind == "uppercase"
+                    else "- [x] Stage 01 (one): [stages/01-one.md](stages/01-one.md)"
+                )
+                self.assertIn(expected, migrated)
+                self.assertIn("- [ ] Stage 02 (two): [stages/02-two.md](stages/02-two.md)", migrated)
+                if decoy:
+                    self.assertIn(decoy.rstrip("\n"), migrated)
+                self.run_cli(["verify", "--work", slug])
+
 
 if __name__ == "__main__":
     unittest.main()

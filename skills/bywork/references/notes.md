@@ -28,7 +28,8 @@
    - `boundary`: `Rule` · `Why` · `Revisit trigger`
    - `lesson`: `Pitfall` · `Root cause` · `Guardrail`
    - `context`: `Premise` · `Impact` · `Source & Validity`
-5. **过时垃圾直接删除**：依赖前提彻底消失的 `rejected/` 或不再推进的 `open/` 笔记直接删除文件，保持存储高信噪比。
+5. **用精确指针代替转述实现细节**：引用具体源码、工单或关联笔记时，直接写入 `file:line`、相对路径链接或可运行命令，只保留判断依据与边界。
+6. **过时垃圾直接删除**：依赖前提彻底消失的 `rejected/` 或不再推进的 `open/` 笔记直接删除文件，保持存储高信噪比。
 
 ## 4. 校验收口
 

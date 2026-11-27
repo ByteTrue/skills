@@ -24,7 +24,7 @@
 
 ## 核心特性
 
-- **跨压缩与跨会话防漂移**：多阶段长任务预先锁定远期 `Locked Design` 与 `Exit Criteria`，只为当前阶段展开 `Steps`；每次 `status` / `work next` 自动回声精简 **Relay Card**，上下文压缩后无需翻遍全仓即可对齐边界与硬约束。
+- **跨压缩与跨会话防漂移**：多阶段长任务预先锁定远期 `Locked Design` 与 `Exit Criteria`，只为当前阶段展开 `Steps`；每次 `status` / `work next` 按当前状态自适应回声 **Relay Card**（≤42 行，含 1 行 `Goal`、边界、`Stage Exit Criteria`，并在 `clarify` / `verify` 阶段投影 `Acceptance`），上下文压缩后无需翻遍全仓即可对齐边界与硬约束。
 - **多任务同仓隔离**：同仓存在多个活跃工单时，`status` 默认输出紧凑认领清单，通过 `status --work <slug>` 与 `verify --work <slug>` 按工单隔离运行，避免被同仓其他进行中工单阻塞。
 - **防腐蚀长期记忆**：只记录无法从当前代码或 Git 历史推导的知识（`decision`、`boundary`、`lesson`、`context`）；写前自动做词元重叠审计（`--audit-only`），废弃笔记由 `note move ... archived` 写入 SHA-256 封印清单防篡改。
 - **按复杂度自适应开销**：目标清晰、低风险的单轮改动直接完成并验证、零落盘；只有命中对应姿态或垂直问题时才按需加载下层指南与经验包。
@@ -87,7 +87,7 @@ Agent 启动时只需读取薄入口 [SKILL.md](skills/bywork/SKILL.md)（意图
 |---|---|---|
 | **Layer 1：薄路由总控** | [SKILL.md](skills/bywork/SKILL.md) | 入口意图单选、7 条完整 CLI 签名、跨压缩约束保留规则 |
 | **Layer 2：4+1 正交姿态** | **直办**（无需读文件） | 目标清晰、低风险的单轮微调或问答，直接完成并验证，零落盘 |
-| | [references/work.md](skills/bywork/references/work.md) | 多步开发、重构或跨会话长任务：三档强度与 `clarify → active → verify → closed` 规约 |
+| | [references/work.md](skills/bywork/references/work.md) | 多步开发、重构或跨会话长任务：三档强度、`clarify → active → verify → closed` 规约、分层只读核验与实证关单 |
 | | [references/notes.md](skills/bywork/references/notes.md) | 长期知识分类、写前重叠审计、同题原地同步与单向归档封印 |
 | | [references/investigate.md](skills/bywork/references/investigate.md) | 只读因果链路追踪、设计溯源与可选只读子代理协同 |
 | | [references/review.md](skills/bywork/references/review.md) | 仅用户显式要求 review 时触发：有界范围、证据分级、默认只审不改 |

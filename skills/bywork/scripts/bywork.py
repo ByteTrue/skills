@@ -53,6 +53,38 @@ ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 ALT_PLACEHOLDER_RE = re.compile(
     r"^\s*-\s*None\s*[—-]\s*document real rejected options\b", re.IGNORECASE | re.MULTILINE
 )
+ROADMAP_SECTION_ALIASES = ("stage roadmap", "stages", "阶段路线图", "阶段列表")
+ROADMAP_LEADING_STAGE_RE = re.compile(
+    r"^(?:(?:Stage|阶段)\s*`?(\d{2,})`?(?!\d)|`(\d{2,})`(?!\d))",
+    re.IGNORECASE,
+)
+ROADMAP_LINK_STAGE_RE = re.compile(r"\bstages/(\d{2,})-", re.IGNORECASE)
+_OBSERVABLE_ANCHOR_PATTERNS = (
+    re.compile(r"`[^`\n]+`"),
+    MD_LINK_RE,
+    re.compile(
+        r"\b[\w.-]+\.(?:py|js|ts|tsx|jsx|go|rs|java|c|cpp|h|hpp|rb|php|sh|ps1|bat|cmd|"
+        r"md|json|ya?ml|toml|ini|cfg|xml|csv|sql|txt|log|html|css|lock)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(r"(?:^|[\s(\['\"])(?:\.{1,2}/[\w./-]+|[\w.-]+/[\w.-]+/[\w./-]+|[A-Za-z]:\\[^\s]+)"),
+    re.compile(r"(?:^|\s)--[a-z][a-z0-9-]*", re.IGNORECASE),
+    re.compile(
+        r"\b(?:pytest|unittest|vitest|jest|mocha|cargo\s+test|go\s+test|npm\s+test|pnpm\s+test|"
+        r"uv\s+run|python3?|node|make|ruff|mypy|eslint|tsc|rustc|javac|gradle|mvn|rspec|curl)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:exit\s*(?:code)?\s*[=:]?\s*\d+|returncode\s*==?\s*\d+|HTTP\s+[1-5]\d\d|"
+        r"\d+\s*(?:passed|failed|skipped|errors?|assertions?|cases?))\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"(?:\b\d+(?:\.\d+)?\s*%|\b\d+(?:\.\d+)?\s*(?:ms|s|kb|mb|gb|req/min|req/s|rps|qps|fps|bps|hz)\b|"
+        r"(?:>=|<=|==|!=|<|>)\s*\d+)",
+        re.IGNORECASE,
+    ),
+)
 
 _YAML_UNESCAPE_MAP = {'\\"': '"', "\\\\": "\\", "\\n": "\n", "\\t": "\t", "\\r": "\r"}
 _YAML_UNESCAPE_RE = re.compile(r'\\(["\\ntr])')
@@ -606,8 +638,8 @@ def dump_frontmatter(data: Dict[str, Any], body: str, key_order: Optional[List[s
 
 def split_sections(body: str) -> List[Tuple[str, str]]:
     """Return ordered list of `(heading_text, section_content)` for H2 (`## `) sections."""
-    normalized = body.replace("\r\n", "\n")
-    matches = list(H2_RE.finditer(normalized))
+    normalized = body.replace("\r\n", "\n").replace("\r", "\n")
+    matches = list(H2_RE.finditer(_mask_fences_and_comments(normalized)))
     sections: List[Tuple[str, str]] = []
     for idx, m in enumerate(matches):
         heading = m.group(1).strip()
@@ -709,35 +741,74 @@ def _parse_link_destination(raw_inner: str) -> str:
     return parts[0] if parts else ""
 
 
-def _iter_relative_md_links(body: str) -> List[Tuple[int, str, str]]:
-    """Return `(line_no, raw_dest, file_part)` for relative local Markdown links outside code & comments."""
-    normalized = body.replace("\r\n", "\n").replace("\r", "\n")
-    # Blank out fenced lines first while preserving 1-based line numbers.
-    unfenced = _transform_outside_fences(normalized, lambda ln: ln)
-    # Wait: replace fenced lines with empty lines instead of keeping fence text.
-    lines = normalized.splitlines()
+def _mask_fences_and_comments(text: str) -> str:
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
     masked_lines: List[str] = []
     fence_char: Optional[str] = None
     fence_len = 0
-    for line in lines:
+    in_comment = False
+    for line in normalized.splitlines():
         fm = FENCE_RE.match(line)
-        if fence_char is None:
-            if fm:
-                fence_char = fm.group(1)[0]
-                fence_len = len(fm.group(1))
-                masked_lines.append("")
-            else:
-                masked_lines.append(line)
-        else:
-            masked_lines.append("")
+        if fence_char is not None:
+            masked_lines.append(" " * len(line))
             if fm and fm.group(1)[0] == fence_char and len(fm.group(1)) >= fence_len and not fm.group(2).strip():
                 fence_char = None
                 fence_len = 0
-    _ = unfenced
+            continue
+        if not in_comment and fm:
+            fence_char = fm.group(1)[0]
+            fence_len = len(fm.group(1))
+            masked_lines.append(" " * len(line))
+            continue
 
-    masked_body = "\n".join(masked_lines)
-    # Remove HTML comments while preserving line count.
-    masked_body = HTML_COMMENT_RE.sub(lambda m: "\n" * m.group(0).count("\n"), masked_body)
+        visible_parts: List[str] = []
+        cursor = 0
+        while cursor < len(line):
+            if in_comment:
+                comment_end = line.find("-->", cursor)
+                if comment_end == -1:
+                    visible_parts.append(" " * (len(line) - cursor))
+                    break
+                visible_parts.append(" " * (comment_end + 3 - cursor))
+                cursor = comment_end + 3
+                in_comment = False
+            else:
+                comment_start = line.find("<!--", cursor)
+                if comment_start == -1:
+                    visible_parts.append(line[cursor:])
+                    break
+                visible_parts.append(line[cursor:comment_start])
+                visible_parts.append("    ")
+                cursor = comment_start + 4
+                in_comment = True
+        masked_lines.append("".join(visible_parts))
+    return "\n".join(masked_lines)
+
+
+def _parse_roadmap_checkbox_line(line: str) -> Optional[Tuple[str, str]]:
+    m = CHECKBOX_RE.match(line)
+    if not m:
+        return None
+    mark = m.group(1)
+    rest = m.group(2).strip()
+    lm = ROADMAP_LEADING_STAGE_RE.match(rest)
+    if lm:
+        return mark, (lm.group(1) or lm.group(2))
+    fm = ROADMAP_LINK_STAGE_RE.search(rest)
+    if fm:
+        return mark, fm.group(1)
+    return None
+
+
+def _has_observable_anchor(text: Optional[str]) -> bool:
+    cleaned = _strip_html_comments(text)
+    if not cleaned:
+        return False
+    return any(pat.search(cleaned) for pat in _OBSERVABLE_ANCHOR_PATTERNS)
+
+
+def _iter_relative_md_links(body: str) -> List[Tuple[int, str, str]]:
+    masked_body = _mask_fences_and_comments(body)
 
     results: List[Tuple[int, str, str]] = []
     for idx, raw_line in enumerate(masked_body.splitlines(), start=1):
@@ -848,7 +919,7 @@ def render_brief_single(slug: str, title: str, status: str = "clarify") -> str:
         "## Steps\n"
         "- [ ] Confirm boundaries, constraints, and acceptance with the user\n\n"
         "## Checkpoint\n"
-        "<!-- Progress facts, discovered constraints, and note candidates to settle. -->\n"
+        "<!-- Record only non-git-derivable deltas (new constraints, open risks, note candidates) with exact pointers (file:line, relative links, commands). -->\n"
     )
     return dump_frontmatter(fm, body, BRIEF_KEY_ORDER)
 
@@ -908,7 +979,7 @@ def render_stage_file(
     cp_block = (
         checkpoint_content.strip()
         if checkpoint_content is not None and checkpoint_content.strip()
-        else "<!-- Record settled stage facts, new constraints, and note candidates at stage close. -->"
+        else "<!-- Record only non-git-derivable stage deltas (new constraints, open risks, note candidates) with exact pointers (file:line, relative links, commands) at stage close. -->"
     )
     body = (
         "## Locked Design\n"
@@ -1029,11 +1100,68 @@ def check_relative_links(
     return errors
 
 
+def _validate_roadmap_checkboxes(
+    brief_path: Path,
+    sections: List[Tuple[str, str]],
+    stages_info: List[Dict[str, Any]],
+    allow_prechecked_active_stage: bool = False,
+    allow_legacy_backtick_done: bool = False,
+) -> List[str]:
+    roadmap_content = find_section_content(sections, ROADMAP_SECTION_ALIASES)
+    if roadmap_content is None or not stages_info:
+        return []
+    stage_status_by_num = {
+        st["stage"]: st["status"]
+        for st in stages_info
+        if st.get("status") in STAGE_STATUSES
+    }
+    if not stage_status_by_num:
+        return []
+
+    errors: List[str] = []
+    masked_roadmap = _mask_fences_and_comments(roadmap_content)
+    for raw_line in masked_roadmap.splitlines():
+        parsed = _parse_roadmap_checkbox_line(raw_line)
+        if parsed is None:
+            continue
+        mark, st_num = parsed
+        st_status = stage_status_by_num.get(st_num)
+        if st_status is None:
+            continue
+        expected_mark = "x" if st_status == "done" else " "
+        actual_mark = mark.lower()
+        if actual_mark != expected_mark:
+            if allow_prechecked_active_stage and st_status == "active" and actual_mark == "x":
+                continue
+            checkbox_match = CHECKBOX_RE.match(raw_line)
+            leading_stage = (
+                ROADMAP_LEADING_STAGE_RE.match(checkbox_match.group(2).strip())
+                if checkbox_match
+                else None
+            )
+            if (
+                allow_legacy_backtick_done
+                and st_status == "done"
+                and actual_mark == " "
+                and leading_stage
+                and "`" in leading_stage.group(0)
+            ):
+                continue
+            errors.append(
+                f"{brief_path}: Stage Roadmap checkbox for Stage {st_num} is '[{mark}]' "
+                f"but stage status is '{st_status}' (expected '[{expected_mark}]'; "
+                "CLI syncs roadmap checkboxes on 'work next --stage' and 'work next --to closed')."
+            )
+    return errors
+
+
 def validate_work_dir(
     work_dir: Path,
     root: Path,
     expect_closed: bool = False,
     effective_status: Optional[str] = None,
+    allow_prechecked_active_stage: bool = False,
+    allow_legacy_backtick_done: bool = False,
 ) -> Tuple[List[str], Optional[Dict[str, Any]]]:
     """Validate a single work directory and return `(errors, summary_dict)`."""
     errors: List[str] = []
@@ -1177,6 +1305,16 @@ def validate_work_dir(
                 )
         elif expect_closed and active_stages:
             errors.append(f"{work_dir}: Closed work should not retain active stages ({active_stages}).")
+
+        errors.extend(
+            _validate_roadmap_checkboxes(
+                brief_path,
+                sections,
+                stages_info,
+                allow_prechecked_active_stage=allow_prechecked_active_stage,
+                allow_legacy_backtick_done=expect_closed or allow_legacy_backtick_done,
+            )
+        )
 
     summary = {
         "dir": work_dir,
@@ -1437,17 +1575,84 @@ def _can_render_relay_card(summary: Dict[str, Any]) -> bool:
     return bool(work_id) and tier in WORK_TIERS and status in ACTIVE_WORK_STATUSES
 
 
-def _append_section_bullets(
-    lines: List[str], label: str, section_text: Optional[str], source_hint: str, limit: int = 8
-) -> None:
-    items, more = extract_bullets(section_text, limit=limit)
-    if not items:
-        return
-    lines.append(f"{label}:")
-    for item in items:
-        lines.append(f"  - {item}")
-    if more > 0:
-        lines.append(f"  - [TRUNCATED] +{more} more item(s) — open {source_hint} to read all constraints")
+def _relay_section_height(sec: Dict[str, Any]) -> int:
+    return 1 + sec["shown"] + (1 if sec["hidden"] > 0 else 0)
+
+
+def _allocate_relay_sections(section_states: List[Dict[str, Any]], body_budget: int) -> None:
+    while sum(_relay_section_height(st) for st in section_states) > body_budget:
+        best_idx: Optional[int] = None
+        best_key: Optional[Tuple[int, int, int, int, int]] = None
+        for idx, st in enumerate(section_states):
+            eligible = st["shown"] >= 2 if st["hidden"] > 0 else st["shown"] >= 3
+            if not eligible:
+                continue
+            h = _relay_section_height(st)
+            key = (
+                h + 2 * (st["priority"] - 1),
+                st["priority"],
+                1 if st["hidden"] > 0 else 0,
+                h,
+                idx,
+            )
+            if best_key is None or key > best_key:
+                best_key = key
+                best_idx = idx
+        if best_idx is None:
+            break
+        victim = section_states[best_idx]
+        if victim["hidden"] > 0:
+            victim["shown"] -= 1
+            victim["hidden"] += 1
+        else:
+            victim["shown"] -= 2
+            victim["hidden"] += 2
+
+
+def _relay_section_specs(
+    status: str,
+    sections: List[Tuple[str, str]],
+    rel_brief: str,
+    active_stage: Optional[Dict[str, Any]],
+) -> List[Tuple[str, Optional[str], str, int]]:
+    boundaries_text = find_section_content(sections, ("boundaries", "non-goals", "边界", "非目标"))
+    decisions_text = find_section_content(
+        sections, ("locked decisions", "decisions", "constraints", "锁定决策", "硬约束")
+    )
+    acceptance_text = find_section_content(sections, ("acceptance", "acceptance criteria", "验收标准", "验收"))
+    st_sections = active_stage.get("sections", []) if active_stage is not None else []
+    st_design_text = (
+        find_section_content(st_sections, ("locked design", "design", "锁定设计", "阶段方案"))
+        if active_stage is not None
+        else None
+    )
+    st_exit_text = (
+        find_section_content(st_sections, ("exit criteria", "acceptance", "退出条件", "阶段验收"))
+        if active_stage is not None
+        else None
+    )
+
+    if status == "verify":
+        specs: List[Tuple[str, Optional[str], str, int]] = [
+            ("Boundaries", boundaries_text, rel_brief, 2),
+            ("Locked Decisions", decisions_text, rel_brief, 2),
+            ("Acceptance", acceptance_text, rel_brief, 1),
+        ]
+        if active_stage is not None:
+            specs.append(("Stage Exit Criteria", st_exit_text, "stage file", 1))
+            specs.append(("Stage Locked Design", st_design_text, "stage file", 3))
+        return specs
+
+    specs = [
+        ("Boundaries", boundaries_text, rel_brief, 1),
+        ("Locked Decisions", decisions_text, rel_brief, 1),
+    ]
+    if status == "clarify":
+        specs.append(("Acceptance", acceptance_text, rel_brief, 1))
+    if active_stage is not None:
+        specs.append(("Stage Locked Design", st_design_text, "stage file", 2))
+        specs.append(("Stage Exit Criteria", st_exit_text, "stage file", 1))
+    return specs
 
 
 def _find_active_stage(summary: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -1478,18 +1683,27 @@ def format_relay_card(summary: Dict[str, Any], root: Path) -> str:
     except ValueError:
         rel_brief = brief_path.as_posix()
 
-    lines: List[str] = [
+    header: List[str] = [
         f"=== WORK: {work_id} [{tier} | {status}] ===",
         f"Brief: {rel_brief}",
     ]
 
+    goal_text = find_section_content(sections, ("goal", "目标"))
+    goal_items, goal_more = extract_bullets(goal_text, limit=1, max_chars=140)
+    if goal_items:
+        goal_line = f"Goal: {goal_items[0]}"
+        if goal_more > 0:
+            goal_line += f" (+{goal_more} more)"
+        header.append(goal_line)
+
+    rel_stage = ""
     active_stage = _find_active_stage(summary)
     if active_stage is not None:
         try:
             rel_stage = active_stage["path"].relative_to(root.parent).as_posix()
         except ValueError:
             rel_stage = active_stage["path"].as_posix()
-        lines.append(
+        header.append(
             f"Stage: {active_stage.get('stage', '??')}/{len(stages):02d} ({active_stage.get('name', '?')}) -> {rel_stage}"
         )
 
@@ -1497,42 +1711,26 @@ def format_relay_card(summary: Dict[str, Any], root: Path) -> str:
     steps_content = find_section_content(steps_source, ("steps", "步骤"))
     done_cnt, total_cnt, next_step = count_steps(steps_content)
     if total_cnt == 0:
-        lines.append("Progress: 0/0 steps defined (unexpanded)")
+        header.append("Progress: 0/0 steps defined (unexpanded)")
     elif done_cnt == total_cnt:
-        lines.append(f"Progress: {done_cnt}/{total_cnt} steps done (ALL STEPS DONE)")
+        header.append(f"Progress: {done_cnt}/{total_cnt} steps done (ALL STEPS DONE)")
     else:
-        lines.append(f"Progress: {done_cnt}/{total_cnt} steps done | Next: {next_step}")
+        header.append(f"Progress: {done_cnt}/{total_cnt} steps done | Next: {next_step}")
 
-    _append_section_bullets(
-        lines,
-        "Boundaries",
-        find_section_content(sections, ("boundaries", "non-goals", "边界", "非目标")),
-        rel_brief,
-        limit=8,
-    )
-    _append_section_bullets(
-        lines,
-        "Locked Decisions",
-        find_section_content(sections, ("locked decisions", "decisions", "constraints", "锁定决策", "硬约束")),
-        rel_brief,
-        limit=8,
-    )
-
-    if active_stage:
-        st_sections = active_stage.get("sections", [])
-        _append_section_bullets(
-            lines,
-            "Stage Locked Design",
-            find_section_content(st_sections, ("locked design", "design", "锁定设计", "阶段方案")),
-            "stage file",
-            limit=8,
-        )
-        _append_section_bullets(
-            lines,
-            "Stage Exit Criteria",
-            find_section_content(st_sections, ("exit criteria", "acceptance", "退出条件", "阶段验收")),
-            "stage file",
-            limit=8,
+    section_states: List[Dict[str, Any]] = []
+    for label, sec_text, source_hint, prio in _relay_section_specs(status, sections, rel_brief, active_stage):
+        items, more = extract_bullets(sec_text, limit=8)
+        if not items:
+            continue
+        section_states.append(
+            {
+                "label": label,
+                "items": items,
+                "shown": len(items),
+                "hidden": more,
+                "source_hint": source_hint,
+                "priority": prio,
+            }
         )
 
     footer: List[str] = []
@@ -1564,7 +1762,9 @@ def format_relay_card(summary: Dict[str, Any], root: Path) -> str:
         else:
             footer.append("Next Command: Complete remaining steps, batch-tick [x] at milestones, then run `bywork.py status`")
     elif status == "verify":
-        footer.append("Focus: Verify Acceptance checks, settle Checkpoint & open/ candidates, ask user before closing.")
+        footer.append(
+            "Focus: Verify Acceptance with real command output (or label '未实测'), settle Checkpoint, and get user approval before closing."
+        )
         footer.append(f"Next Command: After user approves, run `bywork.py work next {work_id} --to closed`")
     elif status == "paused":
         if total_cnt == 0 and active_stage:
@@ -1574,9 +1774,28 @@ def format_relay_card(summary: Dict[str, Any], root: Path) -> str:
         footer.append(f"Next Command: bywork.py work next {work_id} --to active")
 
     max_lines = 42
-    if len(lines) + len(footer) > max_lines:
+    total_lines = len(header) + sum(_relay_section_height(st) for st in section_states) + len(footer)
+    trimmed = total_lines > max_lines
+    if trimmed:
+        body_budget = max(0, max_lines - len(header) - len(footer) - 1)
+        _allocate_relay_sections(section_states, body_budget)
+
+    body_lines: List[str] = []
+    for st in section_states:
+        body_lines.append(f"{st['label']}:")
+        for item in st["items"][: st["shown"]]:
+            body_lines.append(f"  - {item}")
+        if st["hidden"] > 0:
+            body_lines.append(
+                f"  - [TRUNCATED] +{st['hidden']} more item(s) — open {st['source_hint']} to read all constraints"
+            )
+
+    lines = list(header) + body_lines
+    if trimmed:
         keep_body = max(4, max_lines - len(footer) - 1)
-        lines = lines[:keep_body] + ["[NOTE] Relay Card trimmed to fit — full details remain in brief/stage file."]
+        if len(lines) > keep_body:
+            lines = lines[:keep_body]
+        lines.append("[NOTE] Relay Card trimmed to fit — full details remain in brief/stage file.")
     lines.extend(footer)
     return "\n".join(lines)
 
@@ -1919,12 +2138,135 @@ def cmd_work_new(args: argparse.Namespace) -> int:
 
 def _update_roadmap_checkbox(body: str, stage_num: str, checked: bool) -> str:
     target_mark = "x" if checked else " "
-    num = re.escape(stage_num)
-    pattern = re.compile(
-        rf"^(\s*-\s*\[)[ xX](\]\s*(?:(?:Stage|阶段)\s*`?{num}`?\b|`{num}`\b|.*?\bstages/{num}-))",
-        re.MULTILINE | re.IGNORECASE,
-    )
-    return pattern.sub(rf"\g<1>{target_mark}\g<2>", body)
+    normalized = body.replace("\r\n", "\n").replace("\r", "\n")
+    matches = list(H2_RE.finditer(_mask_fences_and_comments(normalized)))
+    alias_set = set(ROADMAP_SECTION_ALIASES)
+    span_start = 0
+    span_end = len(normalized)
+    for idx, m in enumerate(matches):
+        if m.group(1).strip().lower() in alias_set:
+            span_start = m.end()
+            span_end = matches[idx + 1].start() if idx + 1 < len(matches) else len(normalized)
+            break
+
+    target_region = normalized[span_start:span_end]
+    masked_lines = _mask_fences_and_comments(target_region).splitlines()
+    orig_lines = target_region.splitlines(keepends=True)
+    updated_lines: List[str] = []
+    for idx, orig_line in enumerate(orig_lines):
+        masked_line = masked_lines[idx] if idx < len(masked_lines) else ""
+        parsed = _parse_roadmap_checkbox_line(masked_line)
+        if parsed is not None and parsed[1] == stage_num:
+            orig_line = re.sub(r"^(\s*-\s*\[)[ xX](\])", rf"\g<1>{target_mark}\g<2>", orig_line, count=1)
+        updated_lines.append(orig_line)
+    return normalized[:span_start] + "".join(updated_lines) + normalized[span_end:]
+
+
+def _collect_transition_notes(
+    summary: Dict[str, Any],
+    target_status: Optional[str] = None,
+    prev_status: Optional[str] = None,
+    forward_done_stages: Optional[List[Dict[str, Any]]] = None,
+) -> List[str]:
+    notes: List[str] = []
+    fm = summary.get("fm", {})
+    slug = str(fm.get("id") or summary["dir"].name)
+    tier = str(fm.get("tier") or "single")
+    sections = summary.get("sections", [])
+    stages = summary.get("stages", [])
+
+    if forward_done_stages:
+        for st in forward_done_stages:
+            st_sections = st.get("sections", [])
+            s_done, s_total, _ = count_steps(find_section_content(st_sections, ("steps", "步骤")))
+            if s_total > s_done:
+                notes.append(
+                    f"[NOTE] Stage {st['stage']} ({st['name']}) marked done with {s_total - s_done} unchecked ## Steps item(s)."
+                )
+            e_done, e_total, _ = count_steps(
+                find_section_content(st_sections, ("exit criteria", "acceptance", "退出条件", "阶段验收"))
+            )
+            if e_total > e_done:
+                notes.append(
+                    f"[NOTE] Stage {st['stage']} ({st['name']}) marked done with {e_total - e_done} unchecked ## Exit Criteria item(s)."
+                )
+
+    if target_status not in ("verify", "closed"):
+        return notes
+
+    acc_text = find_section_content(sections, ("acceptance", "acceptance criteria", "验收标准", "验收"))
+    a_done, a_total, _ = count_steps(acc_text)
+
+    if target_status == "verify":
+        active_stage = _find_active_stage(summary) if tier == "multi" else None
+        steps_source = active_stage.get("sections", []) if active_stage is not None else sections
+        s_done, s_total, _ = count_steps(find_section_content(steps_source, ("steps", "步骤")))
+        if s_total > s_done:
+            scope_lbl = f"Stage {active_stage['stage']}" if active_stage is not None else "brief"
+            notes.append(
+                f"[NOTE] {scope_lbl} still has {s_total - s_done} unchecked ## Steps item(s) on transition to 'verify'."
+            )
+        if tier == "multi":
+            pending_stages = [st["stage"] for st in stages if st.get("status") == "pending"]
+            if pending_stages:
+                notes.append(
+                    f"[NOTE] Multi-stage work still has pending stage(s) {', '.join(pending_stages)} on transition to 'verify'."
+                )
+        if a_total > a_done:
+            notes.append(
+                f"[NOTE] ## Acceptance has {a_total - a_done} unchecked item(s) — verify and mark [x] or label '未实测' before closing."
+            )
+        if not _has_observable_anchor(acc_text):
+            notes.append(
+                "[NOTE] ## Acceptance lacks an observable check anchor (command, test, path, metric) — cite real command output or label '未实测'."
+            )
+    elif target_status == "closed":
+        if tier == "multi":
+            unchecked_step_stages: List[str] = []
+            unchecked_exit_stages: List[str] = []
+            pending_stages = [st["stage"] for st in stages if st.get("status") == "pending"]
+            for st in stages:
+                st_sections = st.get("sections", [])
+                s_done, s_total, _ = count_steps(find_section_content(st_sections, ("steps", "步骤")))
+                if s_total > s_done:
+                    unchecked_step_stages.append(f"{st['stage']} ({s_total - s_done})")
+                e_done, e_total, _ = count_steps(
+                    find_section_content(st_sections, ("exit criteria", "acceptance", "退出条件", "阶段验收"))
+                )
+                if e_total > e_done:
+                    unchecked_exit_stages.append(f"{st['stage']} ({e_total - e_done})")
+            if unchecked_step_stages:
+                notes.append(
+                    f"[NOTE] Closing work '{slug}' with unchecked ## Steps in stage(s): {', '.join(unchecked_step_stages)}."
+                )
+            if pending_stages:
+                notes.append(
+                    f"[NOTE] Closing multi-stage work '{slug}' with pending stage(s): {', '.join(pending_stages)}."
+                )
+            if unchecked_exit_stages:
+                notes.append(
+                    f"[NOTE] Closing work '{slug}' with unchecked stage ## Exit Criteria in stage(s): {', '.join(unchecked_exit_stages)}."
+                )
+        else:
+            s_done, s_total, _ = count_steps(find_section_content(sections, ("steps", "步骤")))
+            if s_total > s_done:
+                notes.append(
+                    f"[NOTE] Closing work '{slug}' with {s_total - s_done} unchecked ## Steps item(s)."
+                )
+        if a_total > a_done:
+            notes.append(
+                f"[NOTE] Closing work '{slug}' with {a_total - a_done} unchecked ## Acceptance item(s)."
+            )
+        if not _has_observable_anchor(acc_text):
+            notes.append(
+                "[NOTE] ## Acceptance lacks an observable check anchor (command, test, path, metric) — ensure real command output or '未实测' is recorded."
+            )
+        if prev_status and prev_status != "verify":
+            notes.append(
+                f"[NOTE] Closed work '{slug}' directly from status '{prev_status}' (without passing through 'verify')."
+            )
+
+    return notes
 
 
 def _match_stage_file(stages: List[Dict[str, Any]], token: str) -> Dict[str, Any]:
@@ -1941,8 +2283,8 @@ def _match_stage_file(stages: List[Dict[str, Any]], token: str) -> Dict[str, Any
 
 
 def _append_to_h2_section(body: str, aliases: Tuple[str, ...], line_to_add: str) -> str:
-    normalized = body.replace("\r\n", "\n")
-    matches = list(H2_RE.finditer(normalized))
+    normalized = body.replace("\r\n", "\n").replace("\r", "\n")
+    matches = list(H2_RE.finditer(_mask_fences_and_comments(normalized)))
     alias_set = {a.lower() for a in aliases}
     for idx, m in enumerate(matches):
         if m.group(1).strip().lower() in alias_set:
@@ -1963,13 +2305,21 @@ def cmd_work_next(args: argparse.Namespace) -> int:
     if not work_dir.is_dir():
         raise ByworkError(f"Active work '{slug}' not found at {work_dir}.")
 
-    errs, summary = validate_work_dir(work_dir, root, expect_closed=False)
+    allow_prechecked = bool(args.stage or args.to == "closed")
+    errs, summary = validate_work_dir(
+        work_dir,
+        root,
+        expect_closed=False,
+        allow_prechecked_active_stage=allow_prechecked,
+        allow_legacy_backtick_done=bool(args.stage or args.to == "closed"),
+    )
     if errs or summary is None:
         raise ByworkError("Pre-transition validation failed:\n  " + "\n  ".join(errs))
 
     fm = dict(summary["fm"])
     brief_path: Path = summary["brief_path"]
     today = today_str()
+    transition_notes: List[str] = []
 
     # 1. Handle --add-stage (upgrade single -> multi preserving current work as 01-<current-name>, or append stage)
     if args.add_stage:
@@ -2042,6 +2392,7 @@ def cmd_work_next(args: argparse.Namespace) -> int:
         stages = summary["stages"]
         target_st = _match_stage_file(stages, args.stage)
         target_idx = stages.index(target_st)
+        forward_done_stages: List[Dict[str, Any]] = []
         for idx, st in enumerate(stages):
             if st["status"] == "active" and st["stage"] != target_st["stage"] and idx < target_idx:
                 prior_steps = find_section_content(st["sections"], ("steps", "步骤"))
@@ -2049,7 +2400,13 @@ def cmd_work_next(args: argparse.Namespace) -> int:
                     raise ByworkError(
                         f"Cannot mark Stage {st['stage']} ({st['name']}) done: section '## Steps' is empty/comment-only."
                     )
+                forward_done_stages.append(st)
+        if forward_done_stages:
+            transition_notes.extend(_collect_transition_notes(summary, forward_done_stages=forward_done_stages))
         _, brief_body = parse_frontmatter(read_text_utf8(brief_path))
+        for st in stages:
+            if st["status"] == "done":
+                brief_body = _update_roadmap_checkbox(brief_body, st["stage"], checked=True)
 
         for idx, st in enumerate(stages):
             sf_path: Path = st["path"]
@@ -2088,6 +2445,7 @@ def cmd_work_next(args: argparse.Namespace) -> int:
         target_status = args.to.strip()
         if target_status not in WORK_STATUSES:
             raise ByworkError(f"Invalid target status '{target_status}' (expected one of {WORK_STATUSES}).")
+        prev_status = str(fm.get("status", "")).strip()
         if target_status in ("active", "verify"):
             target_errs, _ = validate_work_dir(
                 work_dir, root, expect_closed=False, effective_status=target_status
@@ -2096,6 +2454,10 @@ def cmd_work_next(args: argparse.Namespace) -> int:
                 raise ByworkError(
                     f"Cannot transition '{slug}' to '{target_status}':\n  " + "\n  ".join(target_errs)
                 )
+        if target_status in ("verify", "closed"):
+            transition_notes.extend(
+                _collect_transition_notes(summary, target_status=target_status, prev_status=prev_status)
+            )
         _, brief_body = parse_frontmatter(read_text_utf8(brief_path))
 
         if target_status == "closed" and fm.get("tier") == "multi":
@@ -2106,6 +2468,7 @@ def cmd_work_next(args: argparse.Namespace) -> int:
                     sf_fm["status"] = "done"
                     sf_fm["updated"] = today
                     write_text_utf8(sf_path, dump_frontmatter(sf_fm, sf_body, STAGE_KEY_ORDER))
+                if st["status"] in ("active", "done"):
                     brief_body = _update_roadmap_checkbox(brief_body, st["stage"], checked=True)
 
         fm["status"] = target_status
@@ -2124,12 +2487,17 @@ def cmd_work_next(args: argparse.Namespace) -> int:
                 suffix += 1
             shutil.move(str(work_dir), str(dest))
             print(f"Closed work '{slug}' -> {dest}")
+            for note in transition_notes:
+                print(note)
             if inbound:
                 print("[LINK AUDIT] Update inbound links in notes/ or active works referencing closed work:")
                 for ref_file, line_no, raw_link in inbound:
                     print(f"  - {ref_file}:{line_no} -> ({raw_link})")
             return 0
         print(f"Transitioned work '{slug}' to status '{target_status}'.")
+
+    for note in transition_notes:
+        print(note)
 
     _, updated_summary = validate_work_dir(work_dir, root, expect_closed=False)
     if updated_summary:

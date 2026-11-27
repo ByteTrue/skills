@@ -51,6 +51,7 @@ verify     [--work SLUG] [--global | --root DIR] [--json]
 
 - **Markdown 即真相源**：`work new` / `note new` 生成的模板已自带全部必填 `##` 标题，直接按模板用文件工具维护正文；流转、审计、归档封印与校验由 `<cli>` 完成。
 - **开工先查事实**：动手或提问前先自查工作区与 `.bywork/notes/{active,rejected}/`（跨项目查 `~/.bywork/notes/`），再提出带推荐选项的关键取舍。
+- **消费契约先探针**：涉及 API、Schema、持久化格式或下游消费者时，先按 [Work 工作流](references/work.md) 在 pristine consumer / 临时 fixture 上取得真实行为观察，再写 `Locked Decisions`；终验按 [Evidence 实证](references/packs/evidence.md) 复跑关键观察。CLI 不执行 Markdown 中记录的命令，结构校验不等于行为证明。
 - **重要承诺即时落盘**：已拍板的边界与全局约定写入 `brief.md`；跨会话后续阶段的设计先行写入 `stages/NN-*.md` 的 `Locked Design`。
 - **按节奏结算状态与笔记**：多步骤推进中按里程碑批量勾选 `- [x]`；途中有新关键取舍/红线/踩坑时，向用户一句话确认后跑 `note new --audit-only` 并落盘，或先记入 `## Checkpoint` 并在本阶段收口结算。
 - **单次校验并信任结果**：推进或收口单个工单时跑 `<cli> verify --work SLUG`，通过即可继续；期间若新增、编辑或移动了笔记，再跑一次无参 `<cli> verify` 确认笔记与归档封印。全部 `Acceptance` 验证通过并获用户确认后，执行 `work next SLUG --to closed`。
