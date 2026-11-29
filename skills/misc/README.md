@@ -1,5 +1,5 @@
 # Misc
 
-保留备用、偶尔使用的工具。
+Tools I keep around but rarely use, not promoted in the top-level README.
 
-当前为空。
+This bucket is currently empty.

@@ -1,5 +1,3 @@
 # Deprecated
 
-已停用技能及其替代方案的说明。移除的技能可从 Git 历史找回。
-
-当前为空。
+Skills I no longer use. This bucket is currently empty: a retired skill is deleted, and the commit that removes it names whatever replaced it.

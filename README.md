@@ -1,22 +1,37 @@
-# skills
+# Skills
 
-我的个人 Agent Skills 仓库，收集我实际使用、编写和调整的技能。技能可以独立使用，也可以按需要组合；依赖由具体技能说明。
+Personal agent skills. This repository currently contains an empty scaffold; no skills are available to install yet.
 
-当前只有目录骨架，尚未收录技能。
+These skills are designed to be small, easy to adapt, and composable. They work with any model. Hack around with them. Make them your own. Enjoy.
 
-## 目录
+The scaffold and documentation are adapted from [Matt Pocock’s skills](https://github.com/mattpocock/skills), under the [MIT license](./LICENSE).
 
-分类沿用 [Matt Pocock 的 skills 仓库](https://github.com/mattpocock/skills)：
+## Installation
 
-| 目录 | 用途 |
-| --- | --- |
-| [skills/engineering/](skills/engineering/) | 日常开发技能 |
-| [skills/productivity/](skills/productivity/) | 非编码类的日常工具 |
-| [skills/misc/](skills/misc/) | 偶尔使用的工具 |
-| [skills/in-progress/](skills/in-progress/) | 仍在尝试和调整的技能 |
-| [skills/deprecated/](skills/deprecated/) | 已停用技能的说明 |
-| [docs/engineering/](docs/engineering/)、[docs/productivity/](docs/productivity/) | 对应技能的使用文档 |
-| [scripts/](scripts/) | 仓库维护脚本 |
-| [.agents/](.agents/) | 按需读取的仓库维护约定 |
+Once skills have been added, install the ones you want as editable files:
 
-每个技能放在 `skills/<分类>/<技能名>/` 中，以 `SKILL.md` 为入口；配套引用、脚本和资源放在该技能目录下。
+```bash
+npx skills@latest add ByteTrue/skills -a <agent>  # cursor, opencode, devin, windsurf, amp, pi; omit -a to choose
+```
+
+To update, run `npx skills@latest update`, and re-run `add` to pick up new skills.
+
+## Reference
+
+These split on one axis: who can invoke them. **User-invoked** skills are reachable only when you type them (e.g. `/skill-name`); their job is to orchestrate. **Model-invoked** skills can be invoked by you _or_ reached for automatically by the agent when the task fits; they hold the reusable discipline. A user-invoked skill may invoke model-invoked skills, but never another user-invoked one.
+
+### Engineering
+
+Skills I use daily for code work.
+
+**User-invoked**
+
+**Model-invoked**
+
+### Productivity
+
+General workflow tools, not code-specific.
+
+**User-invoked**
+
+**Model-invoked**

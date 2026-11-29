@@ -1,5 +1,9 @@
 # In Progress
 
-仍在尝试和调整的技能，可能随使用反馈改变或移除。
+Beta. These skills are public on purpose: try them and tell me what breaks. They’re excluded from the top-level README until they graduate to a stable bucket, they get no docs pages, and they can change or disappear without warning.
 
-当前为空。
+This bucket is currently empty. Once a skill is added, install it directly:
+
+```bash
+npx skills@latest add ByteTrue/skills --skill=<name>
+```
