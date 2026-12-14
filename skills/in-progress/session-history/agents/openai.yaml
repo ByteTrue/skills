@@ -1,0 +1,3 @@
+interface:
+  display_name: "Session History"
+  short_description: "Inspect raw Pi session JSONL transcripts"
