@@ -36,13 +36,13 @@ Reference for reading raw Pi session transcripts (JSONL v3) with targeted shell 
 
 ## Querying cleanly
 
-- Run a short ad-hoc script (`node -e`, `python3 -c`, or `jq`) against `$PI_SESSION_FILE` that parses JSON and prints bounded excerpts. Plain `cat` or `grep` over raw JSONL returns megabyte single lines containing large `toolResult`s, base64 images, and `system` checkpoints.
+- Run a short ad-hoc script via stdin (e.g., `node - <<'EOF'` in bash, `@' ... '@ | node -` in PowerShell, or `python3 -` / `jq`) against `$PI_SESSION_FILE` that parses JSON and prints bounded excerpts. Plain `cat` or `grep` over raw JSONL returns megabyte single lines containing large `toolResult`s, base64 images, and `system` checkpoints.
 - Start on the active branch, default to `user` and `assistant` `text` blocks, and opt into `toolResult`, `toolCall`, or `bashExecution` when checking command output, file reads, or errors.
 - When exact wording is unknown (e.g., a paraphrased user constraint), print a compact numbered index of active-branch `user` messages (first ~120 chars each) to find the turn, then slice bounded excerpts around that index.
 
 ### Starting Node idiom
 
-Adapt this starting snippet in `node -e` to fit your query:
+Adapt this starting snippet via `node -` stdin (`node - <<'EOF'` in bash, `@' ... '@ | node -` in PowerShell so unescaped quotes stay intact):
 
 ```js
 const { readFileSync } = require("node:fs");
