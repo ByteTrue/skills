@@ -2,7 +2,7 @@
 
 ## What it does
 
-Auto Matt lets you ask for Matt’s skills with one word. The agent handles routine, reversible choices within the agreed scope. You decide consequential questions, such as whether clearing history permanently deletes saved entries.
+Auto Matt lets you ask for Matt’s skills with one word. You delegate routine implementation decisions and confirmations to the agent. When the goal is unclear, the agent should ask what you want before building. For example, “recent” could mean the last two entries or the last seven days.
 
 ## When to reach for it
 
