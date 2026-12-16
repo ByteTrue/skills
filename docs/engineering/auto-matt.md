@@ -2,7 +2,7 @@
 
 ## What it does
 
-Auto Matt lets you ask for Matt’s skills with one word. The agent handles routine confirmations on your behalf.
+Auto Matt lets you ask for Matt’s skills with one word. The agent carries the work through routine checkpoints and brings you in when a major choice or an action requires you.
 
 ## When to reach for it
 
