@@ -2,11 +2,11 @@
 
 ## What it does
 
-Auto Matt lets you ask for Matt’s workflow with one word. The agent follows the instructions in the selected skills and handles routine implementation decisions and confirmations on your behalf.
+Say `automatt` to have the agent follow Matt’s workflow for your task. It starts with `ask-matt`, then reads and applies each skill’s instructions as it goes.
 
 ## When to reach for it
 
-Type `/auto-matt`, or include `automatt` in your request and the agent picks it up automatically. Use it when you want the agent to carry out a task and choose the relevant skills along the way.
+Type `/auto-matt` or include `automatt` in your request. For example, “automatt, help me work out how team invitations should work.”
 
 ## Prerequisites
 
@@ -22,9 +22,9 @@ Update links from `skills/in-progress/auto-matt` to `skills/engineering/auto-mat
 
 ## It’s working if
 
-- The agent opens `ask-matt` and uses the skills that fit your request.
-- Work continues past routine choices such as where to test an agreed behavior.
+- The agent uses `ask-matt` to find a starting point for your task.
+- You can see the chosen skill in action. For example, during an interview the agent asks about a decision and waits for your answer.
 
 ## Where it fits
 
-Auto Matt is a standalone shortcut to [ask-matt](https://github.com/mattpocock/skills/blob/main/docs/engineering/ask-matt.md), Matt’s guide to choosing a workflow.
+Use [ask-matt](https://github.com/mattpocock/skills/blob/main/docs/engineering/ask-matt.md) to ask which workflow fits. Use `automatt` to have the agent follow it.
