@@ -2,7 +2,7 @@
 
 ## What it does
 
-Auto Matt lets you ask for Matt’s skills with one word. You delegate routine implementation decisions and confirmations to the agent. When the goal is unclear, the agent should ask what you want before building. For example, “recent” could mean the last two entries or the last seven days.
+Auto Matt lets you ask for Matt’s workflow with one word. The agent follows the instructions in the selected skills and handles routine implementation decisions and confirmations on your behalf.
 
 ## When to reach for it
 
