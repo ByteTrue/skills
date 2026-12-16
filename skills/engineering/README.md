@@ -2,8 +2,6 @@
 
 Skills I use daily for code work.
 
-This bucket is currently empty.
-
 ## User-invoked
 
 Reachable only when you type them (`disable-model-invocation: true`; `policy.allow_implicit_invocation: false` in `agents/openai.yaml`).
@@ -11,3 +9,5 @@ Reachable only when you type them (`disable-model-invocation: true`; `policy.all
 ## Model-invoked
 
 Model- or user-reachable (rich trigger phrasing so the model can reach for them).
+
+- [auto-matt](./auto-matt/SKILL.md) - Follow the Matt workflow automatically when the user says `"automatt"`.

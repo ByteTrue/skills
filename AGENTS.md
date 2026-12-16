@@ -6,7 +6,9 @@ Skills are organized into bucket folders under `skills/`:
 - `in-progress/`: beta: public on purpose, feedback wanted
 - `deprecated/`: no longer used
 
-Every skill in `engineering/` or `productivity/` (the **promoted** buckets) must have a reference in the top-level `README.md`. Skills in `misc/`, `in-progress/`, and `deprecated/` do not appear there.
+Every skill in `engineering/` or `productivity/` (the **promoted** buckets) must have a reference in the top-level `README.md` and an entry in `.claude-plugin/plugin.json`'s `skills` array (which also determines the `Bytetrue Skills` group in `npx skills`). Skills in `misc/`, `in-progress/`, and `deprecated/` do not appear in either.
+
+Run `claude plugin validate .` after touching `.claude-plugin/plugin.json` or `.claude-plugin/marketplace.json`.
 
 Each skill entry in the top-level `README.md` must link the skill name to its `SKILL.md`.
 

@@ -1,0 +1,19 @@
+{
+  "name": "bytetrue-skills",
+  "version": "0.1.0",
+  "description": "Personal agent skills by ByteTrue.",
+  "author": {
+    "name": "ByteTrue",
+    "url": "https://github.com/ByteTrue"
+  },
+  "repository": "https://github.com/ByteTrue/skills",
+  "license": "MIT",
+  "keywords": [
+    "engineering",
+    "skills",
+    "agent-skills"
+  ],
+  "skills": [
+    "./skills/engineering/auto-matt"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "name": "bytetrue",
+  "owner": {
+    "name": "ByteTrue",
+    "url": "https://github.com/ByteTrue"
+  },
+  "description": "ByteTrue's personal agent skills, packaged as an installable Claude Code plugin.",
+  "plugins": [
+    {
+      "name": "bytetrue-skills",
+      "source": "./",
+      "description": "Personal agent skills by ByteTrue.",
+      "category": "engineering",
+      "keywords": [
+        "engineering",
+        "skills",
+        "agent-skills"
+      ]
+    }
+  ]
+}
