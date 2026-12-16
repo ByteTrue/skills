@@ -18,9 +18,7 @@ To update, run `npx skills@latest update`, and re-run `add` to pick up new skill
 
 ## Reference
 
-These split on one axis: who can invoke them. **User-invoked** skills are reachable only when you type them (e.g. `/skill-name`); their job is to orchestrate. **Model-invoked**
-
-- [auto-matt](./skills/engineering/auto-matt/SKILL.md) - Follow the Matt workflow automatically when the user says `"automatt"`. skills can be invoked by you _or_ reached for automatically by the agent when the task fits; they hold the reusable discipline. A user-invoked skill may invoke model-invoked skills, but never another user-invoked one.
+These split on one axis: who can invoke them. **User-invoked** skills are reachable only when you type their name. **Model-invoked** skills can also be selected by the agent when the task fits.
 
 ### Engineering
 
@@ -30,7 +28,7 @@ Skills I use daily for code work.
 
 **Model-invoked**
 
-- [auto-matt](./skills/engineering/auto-matt/SKILL.md) - Follow the Matt workflow automatically when the user says `"automatt"`.
+- [auto-matt](./skills/engineering/auto-matt/SKILL.md) - Drive Matt’s workflow on `automatt`, bringing you in for consequential decisions.
 
 ### Productivity
 
@@ -39,5 +37,3 @@ General workflow tools, not code-specific.
 **User-invoked**
 
 **Model-invoked**
-
-- [auto-matt](./skills/engineering/auto-matt/SKILL.md) - Follow the Matt workflow automatically when the user says `"automatt"`.

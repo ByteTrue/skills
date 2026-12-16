@@ -1,3 +1,3 @@
 interface:
   display_name: "Auto Matt"
-  short_description: "Follow the Matt workflow automatically"
+  short_description: "Run Matt’s workflow with routine decisions delegated"

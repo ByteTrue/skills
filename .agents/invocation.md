@@ -20,3 +20,5 @@ This is about **operative** instructions: a skill’s own steps telling the agen
 A step that needs two skills invokes each separately.
 
 This whole convention only holds when the named skill is **model-invoked**. When a step’s precondition is a user-invoked skill, phrase it as an instruction for the human to act on: "tell the user to run `/<name>`".
+
+**External Matt workflow.** An explicit `automatt` request delegates the chain to [auto-matt](../skills/engineering/auto-matt/SKILL.md). On file-based hosts that allow it, this wrapper can load the installed Matt instructions directly, including ones hidden from discovery. A host requirement for manual invocation still applies. This exception is scoped to that request.
