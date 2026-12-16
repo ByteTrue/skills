@@ -2,7 +2,7 @@
 
 ## What it does
 
-Auto Matt lets you ask for Matt’s skills with one word. The agent carries the work through routine checkpoints and brings you in when a major choice or an action requires you.
+Auto Matt lets you ask for Matt’s skills with one word. The agent handles routine, reversible choices within the agreed scope. You decide consequential questions, such as whether clearing history permanently deletes saved entries.
 
 ## When to reach for it
 
