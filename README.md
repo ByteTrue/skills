@@ -28,7 +28,7 @@ Skills I use daily for code work.
 
 **Model-invoked**
 
-- [auto-matt](./skills/engineering/auto-matt/SKILL.md) - Drive Matt’s workflow on `automatt`, bringing you in for consequential decisions.
+- [auto-matt](./skills/engineering/auto-matt/SKILL.md) - Use Matt’s skills through `ask-matt` when you say `automatt`.
 
 ### Productivity
 

@@ -10,4 +10,4 @@ Reachable only when you type them (`disable-model-invocation: true`; `policy.all
 
 Model- or user-reachable (rich trigger phrasing so the model can reach for them).
 
-- [auto-matt](./auto-matt/SKILL.md) - Drive Matt’s workflow on `automatt`, bringing you in for consequential decisions.
+- [auto-matt](./auto-matt/SKILL.md) - Use Matt’s skills through `ask-matt` when you say `automatt`.
