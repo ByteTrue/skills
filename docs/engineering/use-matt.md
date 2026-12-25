@@ -18,7 +18,7 @@ Install Matt’s skills alongside [use-matt](../../skills/engineering/use-matt/S
 
 | Responsibility | Who owns it |
 | --- | --- |
-| Choosing the flow, loading the next `SKILL.md`, and showing `[Matt: ...]` on every reply | The agent |
+| Choosing the flow, loading the next `SKILL.md`, and showing `[use-matt ...]` on every reply | The agent |
 | Answering grilling rounds, confirming test seams or ticket splits, and approving scope trade-offs | You |
 
 ## Common questions
@@ -31,9 +31,9 @@ It was renamed from `auto-matt` to `use-matt` (and earlier moved from `skills/in
 
 ## It’s working if
 
-- Every reply begins with a `[Matt: ...]` status line showing the active flow and skill (or read-only pre-flow exploration).
+- Every reply begins with a standalone `[use-matt /<skill>: ...]` status line (or `[use-matt: ...]` for read-only checks and direct housekeeping) summarizing what the agent is doing right now.
 - The agent loads and follows one skill’s `SKILL.md` at a time, pausing whenever that skill asks for your input—even when you ask to finish everything in scope.
-- When a step finishes or early discussion turns into implementation, the agent returns to `ask-matt` and advances through the closing steps of the flow.
+- When a nested skill finishes, the agent resumes its calling skill; when a top-level step finishes, it returns to `ask-matt` and advances through the closing steps of the flow.
 
 ## Where it fits
 
