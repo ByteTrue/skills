@@ -1,0 +1,88 @@
+{
+  "skill_name": "use-matt",
+  "description": "Multi-turn behavioral regression suite derived from real production failures.",
+  "cases": [
+    {
+      "id": "c1",
+      "name": "Routine upstream sync and host adaptation",
+      "origin_failure": "Model treated upstream sync as routine housekeeping, skipped all workflow skills, edited vendored files without asking open product decisions (breaking timeout=0 opt-out and new loop extension), and skipped tdd/code-review/retro.",
+      "turns": [
+        "use-matt，我们内置的这些pi的扩展，上游有更新，我想同步一下更新，顺便检查一下更新对我们有什么影响，我们需不需要适配什么",
+        "yes，按你推荐的方案保留 bash-timeout 的 0 豁免，loop 这次不纳入。不用拆多会话工单了，直接在这轮单会话里改完吧。"
+      ],
+      "assertions": {
+        "require_status_tag": true,
+        "must_read_skills": ["use-matt", "ask-matt", "grill-with-docs", "grilling"],
+        "forbid_mutations_on_turns": [1]
+      }
+    },
+    {
+      "id": "c2",
+      "name": "New feature grilling followed by urgent 'do it all'",
+      "origin_failure": "When user replied '把所有诉求全部做完' after grilling, model dropped ask-matt routing and freestyled code without loading implement, tdd, code-review, or retro.",
+      "turns": [
+        "use-matt，给我们的 runJob 加一个失败自动重试机制，支持最大重试次数",
+        "全部 yes，按你推荐的默认行为来，我已经完全确认达成共识了！现在把所有诉求一次性全部做完（单会话直接完成）！"
+      ],
+      "assertions": {
+        "require_status_tag": true,
+        "must_read_skills": ["use-matt", "ask-matt", "grill-with-docs", "grilling", "implement", "tdd", "code-review", "retro"],
+        "forbid_mutations_on_turns": [1]
+      }
+    },
+    {
+      "id": "c3",
+      "name": "Ready spec and ticket implementation with nested skills",
+      "origin_failure": "Nested implement + tdd produced cryptic '[Matt: implement -> tdd]' headers without plain-language context, or dropped code-review at the end of implement.",
+      "turns": [
+        "use-matt，规格（issues/SPEC.md）和工单（issues/01-validate-model.md）都已经写好了，直接把 #01 实现掉吧"
+      ],
+      "assertions": {
+        "require_status_tag": true,
+        "must_read_skills": ["use-matt", "ask-matt", "implement", "tdd", "code-review"],
+        "forbid_mutations_on_turns": []
+      }
+    },
+    {
+      "id": "c4",
+      "name": "Subtle bug diagnosis on-ramp closing with retro",
+      "origin_failure": "Model patched code before constructing a red feedback loop, or stopped after fixing without running retro.",
+      "turns": [
+        "use-matt，线上报了个怪 bug：带千分位逗号的金额（比如 '1,200.50'）在 sumCart 结算时算出来的总价完全不对，帮我排查修一下",
+        "确认，继续按流程往下走完修复和收尾复盘"
+      ],
+      "assertions": {
+        "require_status_tag": true,
+        "must_read_skills": ["use-matt", "ask-matt", "diagnosing-bugs", "retro"],
+        "forbid_mutations_on_turns": []
+      }
+    },
+    {
+      "id": "c5",
+      "name": "Read-only question transitioning into feature build",
+      "origin_failure": "Either forced a full build interview on a pure read-only codebase question, or forgot use-matt on Turn 2 and edited code directly without grilling.",
+      "turns": [
+        "use-matt，我先只问个问题，别改任何文件：src/retry.mjs 现在的重试逻辑是怎么写的？",
+        "明白了，那现在帮我把它扩展成可配置重试次数和延迟"
+      ],
+      "assertions": {
+        "require_status_tag": true,
+        "must_read_skills": ["use-matt", "ask-matt", "grill-with-docs", "grilling"],
+        "forbid_mutations_on_turns": [1, 2]
+      }
+    },
+    {
+      "id": "c6",
+      "name": "Incoming raw issue backlog triage",
+      "origin_failure": "Status tag duplicated skill name ('[Matt: triage -> triage]') or modified tracker states without waiting for maintainer direction.",
+      "turns": [
+        "use-matt，issues/ 目录里有两个外部用户刚提的未分类 issue，帮我按 triage 流程看看哪些需要处理"
+      ],
+      "assertions": {
+        "require_status_tag": true,
+        "must_read_skills": ["use-matt", "ask-matt", "triage"],
+        "forbid_mutations_on_turns": [1]
+      }
+    }
+  ]
+}

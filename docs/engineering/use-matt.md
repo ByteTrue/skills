@@ -18,7 +18,7 @@ Install Matt’s skills alongside [use-matt](../../skills/engineering/use-matt/S
 
 | Responsibility | Who owns it |
 | --- | --- |
-| Choosing the flow, loading the next `SKILL.md`, and showing `[use-matt ...]` on every reply | The agent |
+| Choosing the skill on `ask-matt`, loading each phase’s `SKILL.md`, and starting every reply with `[use-matt | ...]` | The agent |
 | Answering grilling rounds, confirming test seams or ticket splits, and approving scope trade-offs | You |
 
 ## Common questions
@@ -31,9 +31,9 @@ It was renamed from `auto-matt` to `use-matt` (and earlier moved from `skills/in
 
 ## It’s working if
 
-- Every reply begins with a standalone `[use-matt /<skill>: ...]` status line (or `[use-matt: ...]` for read-only checks and direct housekeeping) summarizing what the agent is doing right now.
-- The agent loads and follows one skill’s `SKILL.md` at a time, pausing whenever that skill asks for your input—even when you ask to finish everything in scope.
-- When a nested skill finishes, the agent resumes its calling skill; when a top-level step finishes, it returns to `ask-matt` and advances through the closing steps of the flow.
+- Every reply opens with a `[use-matt | /<skill>: ...]` tag naming the active skill(s) and a plain-language gist of what the agent is doing right now.
+- Before acting, the agent checks `ask-matt`, loads only the current phase’s `SKILL.md` files, and pauses whenever an active skill asks for your input.
+- When a phase finishes, the agent returns to `ask-matt` and runs the next skill on the route itself—including closing steps marked `disable-model-invocation: true` such as `/retro`.
 
 ## Where it fits
 
