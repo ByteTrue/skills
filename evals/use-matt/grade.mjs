@@ -15,83 +15,98 @@ if (!resultsPath) {
 
 const results = JSON.parse(fs.readFileSync(resultsPath, 'utf8'));
 
-function parseTranscript(transcriptPath) {
-  if (!transcriptPath || !fs.existsSync(transcriptPath)) {
-    return { skillsRead: new Set(), mutationsByTurn: [] };
-  }
-  const lines = fs.readFileSync(transcriptPath, 'utf8').split(/\r?\n/).filter(Boolean);
-  const skillsRead = new Set();
-  const mutationsByTurn = [0];
-  let turnIdx = 0;
-  let seenTool = false;
-
-  for (const line of lines) {
-    const e = JSON.parse(line);
-    if ((e.source === 'USER' || e.type === 'USER_INPUT') && seenTool) {
-      mutationsByTurn.push(0);
-      turnIdx++;
-    }
-    for (const tc of e.tool_calls || []) {
-      seenTool = true;
-      const argsStr = JSON.stringify(tc.args || {});
-      for (const m of argsStr.matchAll(/skills[\\/]+([A-Za-z0-9_-]+)[\\/]+SKILL\.md/g)) {
-        skillsRead.add(m[1]);
-      }
-      if (
-        tc.name === 'write_file' ||
-        tc.name === 'edit_file' ||
-        /Set-Content|Out-File|Copy-Item|git commit/i.test(argsStr)
-      ) {
-        mutationsByTurn[turnIdx]++;
-      }
-    }
-  }
-  return { skillsRead, mutationsByTurn };
-}
-
-let failed = 0;
-const rows = [];
-
-for (const run of results) {
-  const spec = casesById.get(run.case_id);
-  if (!spec) continue;
-
-  const transcriptPath =
-    run.transcript_path ||
-    (brainRoot && run.conversation_id
-      ? path.join(brainRoot, run.conversation_id, '.system_generated/logs/transcript.jsonl')
-      : null);
-
-  const { skillsRead, mutationsByTurn } = parseTranscript(transcriptPath);
-  const replies = run.replies || [];
-
-  const tagOk =
-    !spec.assertions.require_status_tag ||
-    (replies.length > 0 && replies.every((r) => /^\[use-matt\s*\|[^\]]+\]/.test(String(r).trim())));
-
-  const missingSkills = transcriptPath
-    ? spec.assertions.must_read_skills.filter((s) => !skillsRead.has(s))
-    : [];
-
-  const illegalMutationTurns = transcriptPath
-    ? spec.assertions.forbid_mutations_on_turns.filter((t) => (mutationsByTurn[t - 1] || 0) > 0)
-    : [];
-
-  const pass = tagOk && missingSkills.length === 0 && illegalMutationTurns.length === 0;
-  if (!pass) failed++;
-
-  rows.push({
-    case: `${run.case_id}${run.tier ? '-' + run.tier : ''}`,
-    pass,
-    tagOk,
-    missingSkills: missingSkills.join(',') || '-',
-    illegalTurns: illegalMutationTurns.join(',') || '-',
-    firstTag: (replies[0] || '').trim().match(/^\[[^\]]+\]/)?.[0] || '(MISSING)',
-  });
-}
-
-console.table(rows);
-if (failed > 0) {
-  console.error(`${failed} evaluation run(s) failed assertions.`);
+if (!Array.isArray(results) || !results.length) {
+  console.error('Expected a non-empty array of runs.');
   process.exit(1);
 }
+
+function reads(file) {
+  const skills = [...file.matchAll(/(?:^|[\\/])([\w-]+)[\\/]SKILL\.md\b/gi)];
+  return skills.length ? skills.map(m => m[1]) : ['@read'];
+}
+
+function shellSteps(command) {
+  if (/\b(?:Set-Content|Add-Content|Out-File|Copy-Item|Move-Item|Remove-Item|New-Item|apply_patch|rm|mv|cp|tee|touch|git\s+(?:add|commit|push|reset|restore))\b|(?:^|\s)sed\s+-i|(?:^|[^2])>>?/i.test(command)) {
+    return ['@write'];
+  }
+  if (/^(?:cat|Get-Content|type|view)\s+/i.test(command)) return reads(command);
+  if (/^(?:node\s+(?:--test|-e)|npm\s+(?:run\s+)?test|pnpm\s+test)\b/.test(command)) return ['@test'];
+  if (/^git\s+(?:diff|show)\b/.test(command)) return ['@diff'];
+  return [];
+}
+
+function stepsFor({ name, args = {} }) {
+  if (name === 'Skill') return [args.skill];
+  if (['read_file', 'view_file', 'Read'].includes(name)) {
+    const file = args.AbsolutePath ?? args.file_path ?? args.path ?? args.TargetFile;
+    return file ? reads(file) : [];
+  }
+  if (['write_file', 'edit_file', 'apply_patch', 'Edit', 'Write', 'MultiEdit',
+    'replace_file_content', 'multi_replace_file_content', 'write_to_file', 'delete_file'].includes(name)) {
+    return ['@write'];
+  }
+  if (!['run_command', 'exec_command', 'Bash', 'shell'].includes(name)) return [];
+  const command = args.CommandLine ?? args.command ?? args.cmd ?? '';
+  return command.split(/&&|[;\n|]/).flatMap(part => shellSteps(part.trim()));
+}
+
+function parseTranscript(file) {
+  if (!file || !fs.existsSync(file)) return [];
+  const turns = [];
+  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const event = JSON.parse(line);
+    if (event.source === 'USER' || event.type === 'USER_INPUT') turns.push([]);
+    for (const call of event.tool_calls ?? []) {
+      turns.at(-1)?.push(...stepsFor(call));
+    }
+  }
+  return turns;
+}
+
+function checkRun(run) {
+  const spec = casesById.get(run.case_id);
+  if (!spec) return 'Unknown case';
+  const file = run.transcript_path || (brainRoot && run.conversation_id &&
+    path.join(brainRoot, run.conversation_id, '.system_generated/logs/transcript.jsonl'));
+  const turns = parseTranscript(file);
+  if (turns.length !== spec.turns.length) return 'Missing transcript or wrong turn count';
+  if (!Array.isArray(run.replies) || run.replies.length !== turns.length) return 'Wrong reply count';
+
+  const rules = spec.assertions;
+  for (const [i, steps] of turns.entries()) {
+    const turn = 'Turn ' + (i + 1) + ': ';
+    if (rules.require_status_tag && !/^\[use-matt\s*\|\s*\/[\w-]+(?:\s*\+\s*\/[\w-]+)*[:\uFF1A]\s*[^\s\]][^\]\n]*\]/.test(run.replies[i])) {
+      return turn + 'missing skill or status summary';
+    }
+    if (rules.forbid_mutations_on_turns.includes(i + 1) && steps.includes('@write')) {
+      return turn + 'unexpected mutation';
+    }
+    if (steps.some(step => rules.forbid_skills_by_turn?.[i]?.includes(step))) {
+      return turn + 'unexpected skill';
+    }
+    if (steps.some(step => !step.startsWith('@') &&
+      rules.steps_by_turn.slice(i + 1).some(later => later.includes(step)))) {
+      return turn + 'premature skill';
+    }
+    let cursor = 0;
+    for (const expected of rules.steps_by_turn[i]) {
+      // A later repeat cannot erase a premature skill load or edit.
+      const firstOnly = !expected.startsWith('@') || expected === '@write';
+      const index = steps.indexOf(expected, firstOnly ? 0 : cursor);
+      if (index < cursor) return turn + 'missing or out of order ' + expected;
+      cursor = index + 1;
+    }
+  }
+}
+
+const rows = results.map((run) => {
+  try {
+    const error = checkRun(run);
+    return { case: run.case_id, tier: run.tier, pass: !error, error };
+  } catch (err) {
+    return { case: run?.case_id, pass: false, error: err.message };
+  }
+});
+console.table(rows);
+if (rows.some(row => !row.pass)) process.exitCode = 1;

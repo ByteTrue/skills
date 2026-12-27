@@ -10,11 +10,11 @@ Type `/use-matt`, or include `use-matt` (or ask to follow Matt’s workflow) in 
 
 ## Prerequisites
 
-Install Matt’s skills alongside [use-matt](../../skills/engineering/use-matt/SKILL.md) in the same skills directory so sibling `../<skill>/SKILL.md` links resolve.
+Install Matt’s skills alongside [use-matt](../../skills/engineering/use-matt/SKILL.md) in the same skills directory so file-based hosts can load the instructions when no Skill tool exists. Hosts that require manual invocation still do. The agent will give you the exact command.
 
 ## Automatic transitions, human decisions
 
-`use-matt` separates phase handoffs from product and design choices so broad prompts like “finish everything” set the scope of work without skipping interviews or approvals:
+"Finish everything" lets the agent continue within your request. You still make product decisions.
 
 | Responsibility | Who owns it |
 | --- | --- |
@@ -26,6 +26,9 @@ Install Matt’s skills alongside [use-matt](../../skills/engineering/use-matt/S
 **Who decides which skills to use?**
 The agent follows `ask-matt` and each skill’s `SKILL.md`. Updating Matt’s skills updates that guidance for Use Matt too.
 
+**What happens when I follow up?**
+An answer resumes the pending step. A new request gets its own route. For example, asking how retries work gets an explanation. Asking to change them later may start an interview. A ready ticket can go straight to implementation with the decisions you already made.
+
 **Where did `auto-matt` go?**
 It was renamed from `auto-matt` to `use-matt` (and earlier moved from `skills/in-progress/auto-matt` into `skills/engineering/`) so its name reflects following Matt’s workflow rather than unattended autonomy. Remove any old `auto-matt` directory when updating local installs.
 
@@ -33,7 +36,8 @@ It was renamed from `auto-matt` to `use-matt` (and earlier moved from `skills/in
 
 - Every reply opens with a `[use-matt | /<skill>: ...]` tag naming the active skill(s) and a plain-language gist of what the agent is doing right now.
 - Before acting, the agent checks `ask-matt`, loads only the current phase’s `SKILL.md` files, and pauses whenever an active skill asks for your input.
-- When a phase finishes, the agent returns to `ask-matt` and runs the next skill on the route itself—including closing steps marked `disable-model-invocation: true` such as `/retro`.
+- After a nested skill finishes, the agent picks up where its caller left off.
+- Progress reports and phase changes need no "continue" prompt. The agent finishes your request or explains which decision, approval or blocker needs you.
 
 ## Where it fits
 
