@@ -10,7 +10,7 @@ Type `/use-matt`, or include `use-matt` (or ask to follow Matt’s workflow) in 
 
 ## Prerequisites
 
-Install Matt’s skills alongside [use-matt](../../skills/engineering/use-matt/SKILL.md) in the same skills directory so file-based hosts can load the instructions when no Skill tool exists. Hosts that require manual invocation still do. The agent will give you the exact command.
+Install Matt’s skills alongside [use-matt](../../skills/engineering/use-matt/SKILL.md) in the same skills directory so file-based hosts can load the instructions when no Skill tool exists. If your host requires manual invocation, the agent gives you the exact command.
 
 ## Automatic transitions, human decisions
 
@@ -27,7 +27,9 @@ Install Matt’s skills alongside [use-matt](../../skills/engineering/use-matt/S
 The agent follows `ask-matt` and each skill’s `SKILL.md`. Updating Matt’s skills updates that guidance for Use Matt too.
 
 **What happens when I follow up?**
-An answer resumes the pending step. A new request gets its own route. For example, asking how retries work gets an explanation. Asking to change them later may start an interview. A ready ticket can go straight to implementation with the decisions you already made.
+- An answer resumes the pending step.
+- A new request gets its own route. Asking how retries work gets an explanation. Asking to change them later may start an interview.
+- A ready ticket can go straight to implementation with the decisions you already made.
 
 **Where did `auto-matt` go?**
 It was renamed from `auto-matt` to `use-matt` (and earlier moved from `skills/in-progress/auto-matt` into `skills/engineering/`) so its name reflects following Matt’s workflow rather than unattended autonomy. Remove any old `auto-matt` directory when updating local installs.

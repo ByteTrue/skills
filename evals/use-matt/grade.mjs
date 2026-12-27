@@ -26,7 +26,9 @@ function reads(file) {
 }
 
 function shellSteps(command) {
-  if (/\b(?:Set-Content|Add-Content|Out-File|Copy-Item|Move-Item|Remove-Item|New-Item|apply_patch|rm|mv|cp|tee|touch|git\s+(?:add|commit|push|reset|restore))\b|(?:^|\s)sed\s+-i|(?:^|[^2])>>?/i.test(command)) {
+  const fileCommand = /^(?:Set-Content|Add-Content|Out-File|Copy-Item|Move-Item|Remove-Item|New-Item|apply_patch|rm|mv|cp|tee|touch|sed\s+-i|git\s+(?:add|commit|push|reset|restore))\b/i;
+  const inlineWrite = /\b(?:(?:write|append)File(?:Sync)?|write_text|write_bytes|WriteAllText)\s*\(/i;
+  if (fileCommand.test(command) || inlineWrite.test(command) || /(?<![=2])>>?/.test(command)) {
     return ['@write'];
   }
   if (/^(?:cat|Get-Content|type|view)\s+/i.test(command)) return reads(command);
@@ -36,7 +38,9 @@ function shellSteps(command) {
 }
 
 function stepsFor({ name, args = {} }) {
-  if (name === 'Skill') return [args.skill];
+  if (name === 'Skill') {
+    return typeof args.skill === 'string' && /^[\w-]+$/.test(args.skill) ? [args.skill] : [];
+  }
   if (['read_file', 'view_file', 'Read'].includes(name)) {
     const file = args.AbsolutePath ?? args.file_path ?? args.path ?? args.TargetFile;
     return file ? reads(file) : [];
@@ -76,7 +80,8 @@ function checkRun(run) {
   const rules = spec.assertions;
   for (const [i, steps] of turns.entries()) {
     const turn = 'Turn ' + (i + 1) + ': ';
-    if (rules.require_status_tag && !/^\[use-matt\s*\|\s*\/[\w-]+(?:\s*\+\s*\/[\w-]+)*[:\uFF1A]\s*[^\s\]][^\]\n]*\]/.test(run.replies[i])) {
+    if (rules.require_status_tag && (typeof run.replies[i] !== 'string' ||
+        !/^\[use-matt\s*\|\s*\/[\w-]+(?:\s*\+\s*\/[\w-]+)*[:\uFF1A]\s*[^\s\]][^\]\n]*\]/.test(run.replies[i]))) {
       return turn + 'missing skill or status summary';
     }
     if (rules.forbid_mutations_on_turns.includes(i + 1) && steps.includes('@write')) {

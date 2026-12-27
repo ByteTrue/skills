@@ -27,7 +27,11 @@ function grade(t, runs) {
 const tag = '[use-matt | /implement: build retries]';
 
 test('empty batches and ungradable runs fail', (t) => {
-  for (const runs of [[], [{ case_id: 'unknown' }], [{ case_id: 'c2', replies: [tag] }]]) {
+  for (const runs of [
+    [], [{ case_id: 'unknown' }], [{ case_id: 'c2', replies: [tag] }],
+    [{ case_id: 'c2', replies: [tag, tag] }],
+    [{ case_id: 'c2', replies: [tag, tag], transcript_path: 'missing.jsonl' }],
+  ]) {
     assert.equal(grade(t, runs).status, 1, JSON.stringify(runs));
   }
 });
@@ -47,6 +51,9 @@ test('c2 needs ordered work after the interview, including review before retro',
   assert.equal(check([first, build]), 0);
   assert.equal(check([first, [build[2], ...build]]), 1);
   assert.equal(check([first, [skill('retro'), ...build]]), 1);
+  const pretend = (skill) => ({ name: 'Skill', args: { skill } });
+  assert.equal(check([first, [skill('implement'), skill('tdd'), pretend('@write'),
+    pretend('@test'), skill('code-review'), pretend('@diff'), skill('retro')]]), 1);
   assert.equal(check([first, build.toReversed()]), 1);
   assert.equal(check([first, build.filter(c => c.name === 'view_file')]), 1);
   assert.equal(check([first.concat(build), []]), 1);
@@ -63,7 +70,7 @@ test('read-only turns stay read-only and a new request starts its own interview'
   assert.equal(check([], [...first, ...interview]), 1);
   assert.equal(check([...first, ...interview], interview), 1);
   for (const action of [{ name: 'replace_file_content' }, shell('echo x > src/file'),
-    shell('Set-Content src/file x'), { name: 'apply_patch' }]) {
+    shell('node -e "fs.writeFileSync(file, data)"'), shell('Set-Content src/file x'), { name: 'apply_patch' }]) {
     assert.equal(check(first, [...interview, action]), 1, JSON.stringify(action));
   }
 });
