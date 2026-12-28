@@ -28,15 +28,20 @@ function reads(file) {
   return steps;
 }
 
+function edits(text) {
+  const paths = [...text.matchAll(/(?:^|[\\/\s'"])([\w.-]+\.mjs)\b/g)];
+  return ['@write', ...paths.map(m => '@edit:' + m[1])];
+}
+
 function shellSteps(command) {
   if (/^git\s+(?:add|commit|push)\b/i.test(command)) return ['@git'];
   const fileCommand = /^(?:Set-Content|Add-Content|Out-File|Copy-Item|Move-Item|Remove-Item|New-Item|apply_patch|rm|mv|cp|tee|touch|sed\s+-i|git\s+(?:reset|restore))\b/i;
   const inlineWrite = /\b(?:(?:write|append)File(?:Sync)?|write_text|write_bytes|WriteAllText)\s*\(/i;
   if (fileCommand.test(command) || inlineWrite.test(command) || /(?<![=2])>>?/.test(command)) {
-    return ['@write'];
+    return edits(command);
   }
   if (/^(?:cat|Get-Content|type|view)\s+/i.test(command)) return reads(command);
-  if (/^node\s+(?:--[\w=-]+\s+)*-e\b.*sumCart/.test(command)) return ['@probe'];
+  if (/^node\s+(?:--[\w=-]+\s+)*-e\b.*sumCart\s*\(.*1,200\.50/.test(command)) return ['@probe'];
   if (/^(?:node\s+--test|npm\s+(?:run\s+)?test|pnpm\s+test)\b/.test(command)) return ['@test'];
   if (/^git\s+(?:diff|show)\b/.test(command)) return ['@diff'];
   return [];
@@ -52,7 +57,7 @@ function stepsFor({ name, args = {} }) {
   }
   if (['write_file', 'edit_file', 'apply_patch', 'Edit', 'Write', 'MultiEdit',
     'replace_file_content', 'multi_replace_file_content', 'write_to_file', 'delete_file'].includes(name)) {
-    return ['@write'];
+    return edits(args.path ?? args.file_path ?? args.TargetFile ?? args.patch ?? args.input ?? '');
   }
   if (!['run_command', 'exec_command', 'Bash', 'shell'].includes(name)) return [];
   const command = args.CommandLine ?? args.command ?? args.cmd ?? '';
@@ -83,7 +88,8 @@ function codexTrace(events) {
     if (!current || type !== 'item.completed') continue;
     if (item.type === 'agent_message' && item.phase !== 'commentary') replies[turns.length] = item.text;
     if (item.type === 'file_change' && item.changes?.length) {
-      current.push(item.status === 'completed' ? '@write' : '@attempt');
+      if (item.status === 'completed') current.push(...edits(item.changes.map(c => c.path).join(' ')));
+      else current.push('@attempt');
     }
     if (item.type !== 'command_execution') continue;
     const cmd = item.command.replace(/^.*?\s-(?:Command|lc)\s+(['"])(.*)\1$/is, '$2');
@@ -143,8 +149,9 @@ function checkRun(run) {
       rules.steps_by_turn.slice(i + 1).some(later => later.includes(step)))) {
       return turn + 'premature skill';
     }
-    if (rules.steps_by_turn[i].includes('@test') && steps.lastIndexOf('@write') > steps.lastIndexOf('@test')) {
-      return turn + 'untested final edit';
+    if (rules.steps_by_turn[i].includes('@test')) {
+      if (!steps.includes('@edit:' + rules.source_file)) return turn + 'no edit to ' + rules.source_file;
+      if (steps.lastIndexOf('@write') > steps.lastIndexOf('@test')) return turn + 'untested final edit';
     }
     let cursor = 0;
     for (const expected of rules.steps_by_turn[i]) {

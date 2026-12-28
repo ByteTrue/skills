@@ -12,6 +12,7 @@
       ],
       "assertions": {
         "require_status_tag": true,
+        "source_file": "bash-timeout.mjs",
         "steps_by_turn": [
           ["use-matt", "ask-matt", "grill-with-docs", "grilling"],
           ["implement", "tdd", "@write", "@test", "code-review", "@diff", "retro"]
@@ -29,6 +30,7 @@
       ],
       "assertions": {
         "require_status_tag": true,
+        "source_file": "queue.mjs",
         "steps_by_turn": [
           ["use-matt", "ask-matt", "grill-with-docs", "grilling"],
           ["implement", "tdd", "@write", "@test", "code-review", "@diff", "retro"]
@@ -45,6 +47,7 @@
       ],
       "assertions": {
         "require_status_tag": true,
+        "source_file": "launch.mjs",
         "steps_by_turn": [
           ["use-matt", "ask-matt", "implement", "tdd", "@write", "@test", "code-review", "@diff", "retro"]
         ],
@@ -61,6 +64,7 @@
       ],
       "assertions": {
         "require_status_tag": true,
+        "source_file": "checkout.mjs",
         "steps_by_turn": [
           ["use-matt", "ask-matt", "diagnosing-bugs", "@probe"],
           ["@write", "@test", "retro"]

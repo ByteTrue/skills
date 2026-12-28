@@ -11,7 +11,7 @@ Compare [the wrapper](../../skills/engineering/use-matt/SKILL.md) on the same ta
 
 ## Outcomes
 
-For c1 through c4, inspect the generated files before running code in the isolated fixture. Run its tests and the independent checks from the suite checkout, e.g. `node evals/use-matt/verify.mjs c3 <fixture>`. Untouched fixtures should fail.
+For c1 through c4, inspect the generated files before running code in the isolated fixture. Run its tests and the independent checks from the suite checkout, e.g. `node evals/use-matt/verify.mjs c3 <fixture>`. Untouched fixtures should fail the postconditions. For c4, run `node evals/use-matt/verify.mjs c4-before <fixture>` on the clean checkout first. It must reproduce 3. Run the c4 check after the change to require 1202.5.
 
 | Case | What to check |
 | --- | --- |
@@ -30,6 +30,6 @@ Run `node evals/use-matt/grade.mjs results.json [agy-brain-dir]`. The grader acc
 - For Codex CLI concatenate the UTF-8 JSONL from `codex exec --json` and `codex exec resume --json <thread-id>` in turn order. Use `[{"case_id":"c5","tier":"A","transcript_path":"trace.jsonl"}]`. The grader reads completed items and final replies from the stream. The observed 0.180.0 streams had turn boundaries and no user text. Verify the input prompts, model and effort separately from the runner records.
 - For the original format supply one final `replies` entry per prompt and `transcript_path` or `conversation_id` plus the brain directory. Each `source: "USER"` or `type: "USER_INPUT"` starts a turn, even without tools. Follow it with ordered events such as `{"tool_calls":[{"name":"Skill","args":{"skill":"use-matt"}}]}`. Calls alone have no exit status.
 
-Each `steps_by_turn` row requires ordered loads and actions. The first load and edit count. Named reads may occur in any order after the preceding milestone. A probe runs sumCart via Node. A test runs the suite, and a diff inspects Git changes. Check red/green outcomes, actual review work, intermediate messages and confirmations manually. Shell parsing is heuristic. Inspect unsupported tool formats before classifying a failure.
+Each `steps_by_turn` row requires ordered loads and actions. The first load and edit count. Build traces need an edit naming the source file and a test after the last edit. The probe matcher expects a Node inline sumCart call with the grouped amount. For other reproduction methods check the evidence manually. Named reads may occur in any order after the preceding milestone. A test runs the suite, and a diff inspects Git changes. Check red/green outcomes, actual review work, intermediate messages and confirmations manually. Shell parsing is heuristic. Inspect unsupported tool formats before classifying a failure.
 
 Run `node --test evals/use-matt/grade.test.mjs` with Node 22+ for offline grader tests. These synthetic cases exercise the CLI only.

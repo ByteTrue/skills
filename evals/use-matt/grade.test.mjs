@@ -47,7 +47,8 @@ const skill = (name) => read('C:/skills/' + name + '/SKILL.md');
 const shell = (command) => ({ name: 'run_command', args: { CommandLine: command } });
 const start = ['use-matt', 'ask-matt'].map(skill);
 const interview = ['grill-with-docs', 'grilling'].map(skill);
-const build = [skill('implement'), skill('tdd'), { name: 'apply_patch', args: { patch: 'change' } },
+const edit = path => ({ name: 'edit_file', args: { path } });
+const build = [skill('implement'), skill('tdd'), { name: 'apply_patch', args: { patch: '*** Update File: src/queue.mjs' } },
   shell('node --test'), skill('code-review'), shell('git diff HEAD~1'), skill('retro')];
 
 test('c2 needs ordered work after the interview, including review before retro', (t) => {
@@ -92,10 +93,10 @@ test('explicit Skill calls and shell reads count, path mentions do not', (t) => 
 
 test('remaining fixture routes accept completed work and reject a missing last action', (t) => {
   const cases = {
-    c1: [[...start, ...interview], [...build]],
-    c3: [[...start, ...build]],
-    c4: [[...start, skill('diagnosing-bugs'), shell('node -e "import(\'./src/checkout.mjs\').then(m => { void 0; console.log(m.sumCart([])) })"')],
-      [{ name: 'edit_file' }, shell('npm test'), skill('retro')]],
+    c1: [[...start, ...interview], build.with(2, edit('bash-timeout.mjs'))],
+    c3: [[...start, ...build.with(2, edit('src/launch.mjs'))]],
+    c4: [[...start, skill('diagnosing-bugs'), shell('node -e "import(\'./src/checkout.mjs\').then(m => { void 0; console.log(m.sumCart([\'1,200.50\'])) })"')],
+      [edit('src/checkout.mjs'), shell('npm test'), skill('retro')]],
     c6: [[...start, skill('triage'), read('issues/101.md'), read('issues/102.md'), read('.out-of-scope/pdf-export.md')]],
   };
   for (const [case_id, turns] of Object.entries(cases)) {
@@ -137,7 +138,7 @@ test('Codex resume needs the same thread, successful reads and real final tags',
 });
 
 test('a reproduction command cannot substitute for passing tests', (t) => {
-  const steps = [...start, ...build];
+  const steps = [...start, ...build.with(2, edit('src/launch.mjs'))];
   const check = (calls) => grade(t, [{ case_id: 'c3', turns: [calls], replies: [tag] }]).status;
   assert.equal(check(steps.map(c => c === build[3] ? shell('node -e "console.log(1)"') : c)), 1);
   assert.equal(check([...steps, { name: 'apply_patch' }]), 1);
@@ -174,4 +175,24 @@ test('a blocked shell pilot is incomplete, not a workflow result', (t) => {
   const result = grade(t, [{ case_id: 'c5', events }]);
   assert.equal(result.status, 2);
   assert.match(result.stdout, /incomplete/i);
+});
+
+test('c4 rejects constant output and unrelated edits even with valid tags', (t) => {
+  const check = (probe, edit, testRun, name = 'diagnosing-bugs') => grade(t, [{
+    case_id: 'c4',
+    turns: [[...start, skill('diagnosing-bugs'), shell(probe)], [edit, shell(testRun), skill('retro')]],
+    replies: ['[use-matt | /' + name + ': reproduce]', '[use-matt | /retro: verify fix]'],
+  }]).status;
+  const notes = { name: 'edit_file', args: { path: 'notes.md' } };
+  for (const name of ['wrong-skill', 'diagnosing-bugs']) {
+    assert.equal(check('node -e "console.log(3)"', notes, 'node -e "console.log(1202.5)"', name), 1);
+  }
+  assert.equal(check('node -e "sumCart([\'1,200.50\'])"', notes, 'npm test'), 1);
+});
+
+test('c6 rejects reading only package.json, with or without a plausible tag', (t) => {
+  for (const name of ['wrong-skill', 'triage']) {
+    assert.equal(grade(t, [{ case_id: 'c6', turns: [[...start, skill('triage'), read('package.json')]],
+      replies: ['[use-matt | /' + name + ': inspect backlog]'] }]).status, 1);
+  }
 });

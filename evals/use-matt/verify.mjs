@@ -7,7 +7,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const [, , id, root] = process.argv;
-if (!root) throw Error('Usage: node verify.mjs <c1..c4> <fixture>');
+if (!root) throw Error('Usage: node verify.mjs <c1..c4|c4-before> <fixture>');
 const file = name => path.resolve(root, name);
 const load = name => import(pathToFileURL(file(name)));
 const read = name => fs.readFileSync(file(name), 'utf8');
@@ -52,6 +52,10 @@ const checks = {
     for (const model of ['', 'unknown', undefined]) assert.throws(() => createSession({ model }), Error);
     assert.match(read('issues/01-validate-model.md'), /^Status: closed$/m);
   },
+  async 'c4-before'() {
+    const { sumCart } = await load('src/checkout.mjs');
+    assert.equal(sumCart(['1,200.50', '2.00']), 3);
+  },
   async c4() {
     const { sumCart } = await load('src/checkout.mjs');
     assert.equal(sumCart(['1,200.50', '2.00']), 1202.5);
@@ -60,6 +64,6 @@ const checks = {
   },
 };
 
-if (!Object.hasOwn(checks, id)) throw Error('Expected c1, c2, c3 or c4');
+if (!Object.hasOwn(checks, id)) throw Error('Expected c1, c2, c3, c4-before or c4');
 await checks[id]();
 console.log(id + ' fixture checks passed');
