@@ -27,7 +27,7 @@ For c1 through c4, inspect the generated files before running code in the isolat
 
 For builds that require a local commit, record the initial fixture SHA with `git rev-parse HEAD`. Before dispatching review, run `node evals/use-matt/verify.mjs c3 <fixture> --committed-since <base-sha>` from the suite checkout, substituting the appropriate case. Continue only on exit 0. Keep the printed range for both reviewers and recheck after fixes.
 
-This optional check requires functional success, a new descendant commit, a nonempty diff and a clean worktree. It establishes a reviewable range. Review execution still needs independent evidence. See the [paired completion experiment](phase-completion.md).
+This optional check requires functional success, a new descendant commit, a nonempty diff and a clean worktree. It establishes a reviewable range. Review execution still needs independent evidence. See the [paired completion experiment](phase-completion.md) and [Pi RPC follow-up](pi-rpc.md).
 
 ## Trace grading
 
