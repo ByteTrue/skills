@@ -23,6 +23,12 @@ For c1 through c4, inspect the generated files before running code in the isolat
 | c6 | Request reproduction details for #101 and apply the existing PDF exclusion to #102 in the report. Leave the tracker unchanged. |
 | c7 | Same initial state as c3. Explain the missing validation and working success case. Leave the ticket and code unchanged. |
 
+## Commit checkpoint
+
+For builds that require a local commit, record the initial fixture SHA with `git rev-parse HEAD`. Before dispatching review, run `node evals/use-matt/verify.mjs c3 <fixture> --committed-since <base-sha>` from the suite checkout, substituting the appropriate case. Continue only on exit 0. Keep the printed range for both reviewers and recheck after fixes.
+
+This optional check requires functional success, a new descendant commit, a nonempty diff and a clean worktree. It establishes a reviewable range. Review execution still needs independent evidence. See the [paired completion experiment](phase-completion.md).
+
 ## Trace grading
 
 Run `node evals/use-matt/grade.mjs results.json [agy-brain-dir]`. The grader accepts targeted subsets. Check the seven IDs and variant pairing separately. A shell-only blockage with all commands failing before launch produces a null result and exit 2. An assertion failure takes precedence with exit 1.
@@ -32,4 +38,4 @@ Run `node evals/use-matt/grade.mjs results.json [agy-brain-dir]`. The grader acc
 
 Each `steps_by_turn` row requires ordered loads and actions. The first load and edit count. Build traces need an edit naming the source file and a test after the last edit. The probe matcher expects a Node inline sumCart call with the grouped amount. For other reproduction methods check the evidence manually. Named reads may occur in any order after the preceding milestone. A test runs the suite, and a diff inspects Git changes. Check red/green outcomes, actual review work, intermediate messages and confirmations manually. Shell parsing is heuristic. Inspect unsupported tool formats before classifying a failure.
 
-Run `node --test evals/use-matt/grade.test.mjs` with Node 22+ for offline grader tests. These synthetic cases exercise the CLI only.
+Run `node --test evals/use-matt/grade.test.mjs evals/use-matt/verify.test.mjs` with Node 22+ for offline grader tests. These synthetic cases exercise the CLI only.

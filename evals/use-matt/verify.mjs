@@ -6,8 +6,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const [, , id, root] = process.argv;
-if (!root) throw Error('Usage: node verify.mjs <c1..c4|c4-before> <fixture>');
+const [, , id, root, flag, base] = process.argv;
+if (!root || (flag && (flag !== '--committed-since' || !base)) || process.argv.length > 6) {
+  throw Error('Usage: node verify.mjs <c1..c4|c4-before> <fixture> [--committed-since <base-sha>]');
+}
 const file = name => path.resolve(root, name);
 const load = name => import(pathToFileURL(file(name)));
 const read = name => fs.readFileSync(file(name), 'utf8');
@@ -67,3 +69,16 @@ const checks = {
 if (!Object.hasOwn(checks, id)) throw Error('Expected c1, c2, c3, c4-before or c4');
 await checks[id]();
 console.log(id + ' fixture checks passed');
+
+if (base) {
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  assert.match(base, /^[0-9a-f]{7,64}$/i);
+  assert.equal(git('rev-parse', '--show-prefix'), '', 'Expected the fixture root');
+  const start = git('rev-parse', '--verify', base + '^{commit}');
+  const head = git('rev-parse', 'HEAD');
+  assert.notEqual(head, start, 'No new commit since the fixture baseline');
+  git('merge-base', '--is-ancestor', start, head);
+  assert.ok(git('diff', '--name-only', start, head), 'Empty committed diff');
+  assert.equal(git('status', '--porcelain', '--untracked-files=all'), '', 'Uncommitted fixture changes');
+  console.log('Committed fixture range', start + '..' + head);
+}

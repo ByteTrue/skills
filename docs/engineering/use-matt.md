@@ -12,8 +12,7 @@ Type `/use-matt`, or include `use-matt` (or ask to follow Matt’s workflow) in 
 
 Install Matt’s skills alongside [use-matt](../../skills/engineering/use-matt/SKILL.md) in the same skills directory.
 
-- If the Skill tool cannot load a skill, the agent reads its file directly when your host allows it.
-- If your host requires manual invocation, the agent gives you the exact command.
+The agent loads the current skill and its dependencies as needed. Your host controls which user-invoked skills it can load for you.
 
 ## Automatic transitions, human decisions
 
@@ -31,8 +30,8 @@ The agent follows `ask-matt` and each skill’s `SKILL.md`. Updating Matt’s sk
 
 **What happens when I follow up?**
 - An answer resumes the pending step.
-- A new request gets its own route. Asking how retries work gets an explanation. Asking to change them later may start an interview.
-- A ready ticket can go straight to implementation with the decisions you already made.
+- The agent follows the scope you give it. For example, asking to discuss retry defaults leaves the implementation pending until you decide.
+- When a phase ends, the agent checks `ask-matt` for the next step in scope.
 
 **Where did `auto-matt` go?**
 It was renamed from `auto-matt` to `use-matt` (and earlier moved from `skills/in-progress/auto-matt` into `skills/engineering/`) so its name reflects following Matt’s workflow rather than unattended autonomy. Remove any old `auto-matt` directory when updating local installs.
@@ -42,7 +41,7 @@ It was renamed from `auto-matt` to `use-matt` (and earlier moved from `skills/in
 - Every reply opens with a `[use-matt | /<skill>: ...]` tag naming the active skill(s) and a plain-language gist of what the agent is doing right now.
 - Before acting, the agent checks `ask-matt`, loads only the current phase’s `SKILL.md` files, and pauses whenever an active skill asks for your input.
 - After a nested skill finishes, the agent picks up where its caller left off.
-- Progress reports and phase changes need no "continue" prompt. The agent finishes your request or explains which decision, approval or blocker needs you.
+- Progress reports and phase changes need no "continue" prompt. The agent stops when your goal is met, a decision or confirmation is due, or a concrete blocker prevents progress.
 
 ## Where it fits
 
