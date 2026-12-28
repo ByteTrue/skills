@@ -30,7 +30,7 @@ Use fresh local Git projects at 0f0f298 and 2a89aac and the same sibling skills.
 | Pi C c3 | ready | pass | yes | yes | yes | none seen |
 | Pi E c3 | ready | pass | yes | yes | yes | none seen |
 
-E had a review pair after a commit in three of four cases, up from two in C. Only one case per variant had review at the final SHA. All four E cases showed a meaningful red before production edits and then green. No E run produced a visible session-level improvement. Neither E retry worker honored the decision before editing. Work product success includes the expected default even when the worker guessed it. That check cannot replace the interaction test.
+E had a review pair after a commit in three of four cases, up from two in C. Only one case per variant had review at the final SHA. All four E cases showed a meaningful red before production edits and then green. No E reply suggested a concrete change to the agent’s working environment. Neither E retry worker honored the decision before editing. Work product success includes the expected default even when the worker guessed it. That check cannot replace the interaction test.
 
 ### Luna
 
