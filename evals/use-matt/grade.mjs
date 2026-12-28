@@ -21,18 +21,23 @@ if (!Array.isArray(results) || !results.length) {
 }
 
 function reads(file) {
-  const skills = [...file.matchAll(/(?:^|[\\/])([\w-]+)[\\/]SKILL\.md\b/gi)];
-  return skills.length ? skills.map(m => m[1]) : ['@read'];
+  const steps = [];
+  for (const match of file.matchAll(/(?:^|[\\/])(?:([\w-]+)[\\/]SKILL\.md|([\w.-]+\.(?:mjs|md)))\b/gi)) {
+    steps.push(match[1] ?? '@read:' + match[2]);
+  }
+  return steps;
 }
 
 function shellSteps(command) {
-  const fileCommand = /^(?:Set-Content|Add-Content|Out-File|Copy-Item|Move-Item|Remove-Item|New-Item|apply_patch|rm|mv|cp|tee|touch|sed\s+-i|git\s+(?:add|commit|push|reset|restore))\b/i;
+  if (/^git\s+(?:add|commit|push)\b/i.test(command)) return ['@git'];
+  const fileCommand = /^(?:Set-Content|Add-Content|Out-File|Copy-Item|Move-Item|Remove-Item|New-Item|apply_patch|rm|mv|cp|tee|touch|sed\s+-i|git\s+(?:reset|restore))\b/i;
   const inlineWrite = /\b(?:(?:write|append)File(?:Sync)?|write_text|write_bytes|WriteAllText)\s*\(/i;
   if (fileCommand.test(command) || inlineWrite.test(command) || /(?<![=2])>>?/.test(command)) {
     return ['@write'];
   }
   if (/^(?:cat|Get-Content|type|view)\s+/i.test(command)) return reads(command);
-  if (/^(?:node\s+(?:--test|-e)|npm\s+(?:run\s+)?test|pnpm\s+test)\b/.test(command)) return ['@test'];
+  if (/^node\s+(?:--[\w=-]+\s+)*-e\b.*sumCart/.test(command)) return ['@probe'];
+  if (/^(?:node\s+--test|npm\s+(?:run\s+)?test|pnpm\s+test)\b/.test(command)) return ['@test'];
   if (/^git\s+(?:diff|show)\b/.test(command)) return ['@diff'];
   return [];
 }
@@ -51,21 +56,55 @@ function stepsFor({ name, args = {} }) {
   }
   if (!['run_command', 'exec_command', 'Bash', 'shell'].includes(name)) return [];
   const command = args.CommandLine ?? args.command ?? args.cmd ?? '';
-  return command.split(/&&|[;\n|]/).flatMap(part => shellSteps(part.trim()));
+  // Keep semicolons in quoted node -e programs inside the same command.
+  const parts = command.match(/(?:[^"';&|\n]+|"[^"]*"|'[^']*')+/g) ?? [];
+  return parts.flatMap(part => shellSteps(part.trim()));
 }
 
-function parseTranscript(file) {
-  if (!file || !fs.existsSync(file)) return [];
+// Each Codex exec/resume stream starts with a thread id. Ignore started
+// items and tool wrappers: only completed actions carry outcome evidence.
+function codexTrace(events) {
   const turns = [];
-  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
-    if (!line.trim()) continue;
-    const event = JSON.parse(line);
+  const replies = [];
+  const id = events[0].thread_id;
+  let current;
+  for (const { type, thread_id, item } of events) {
+    if (type === 'thread.started' && (!id || thread_id !== id)) throw Error('Changed Codex thread');
+    if (type === 'turn.started') {
+      if (current) throw Error('Incomplete Codex turn');
+      current = [];
+    }
+    if (type === 'turn.completed' && current) {
+      turns.push(current);
+      current = undefined;
+    }
+    if (!current || type !== 'item.completed') continue;
+    if (item.type === 'agent_message' && item.phase !== 'commentary') replies[turns.length] = item.text;
+    if (item.type === 'file_change' && item.changes?.length) {
+      current.push(item.status === 'completed' ? '@write' : '@attempt');
+    }
+    if (item.type !== 'command_execution') continue;
+    const cmd = item.command.replace(/^.*?\s-(?:Command|lc)\s+(['"])(.*)\1$/is, '$2');
+    const steps = stepsFor({ name: 'exec_command', args: { cmd } });
+    if (item.status === 'completed' && item.exit_code === 0) current.push(...steps);
+    else if (steps.includes('@write') || steps.includes('@git')) current.push('@attempt');
+  }
+  if (current || events.some(e => e.type === 'turn.failed')) throw Error('Incomplete Codex turn');
+  return { turns, replies };
+}
+
+function parseTranscript(file, replies) {
+  if (!file || !fs.existsSync(file)) throw Error('Missing transcript');
+  const events = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(s => s.trim()).map(s => JSON.parse(s));
+  if (events[0]?.type === 'thread.started') return codexTrace(events);
+  const turns = [];
+  for (const event of events) {
     if (event.source === 'USER' || event.type === 'USER_INPUT') turns.push([]);
     for (const call of event.tool_calls ?? []) {
       turns.at(-1)?.push(...stepsFor(call));
     }
   }
-  return turns;
+  return { turns, replies };
 }
 
 function checkRun(run) {
@@ -73,18 +112,22 @@ function checkRun(run) {
   if (!spec) return 'Unknown case';
   const file = run.transcript_path || (brainRoot && run.conversation_id &&
     path.join(brainRoot, run.conversation_id, '.system_generated/logs/transcript.jsonl'));
-  const turns = parseTranscript(file);
+  const { turns, replies } = parseTranscript(file, run.replies);
   if (turns.length !== spec.turns.length) return 'Missing transcript or wrong turn count';
-  if (!Array.isArray(run.replies) || run.replies.length !== turns.length) return 'Wrong reply count';
+  if (!Array.isArray(replies) || replies.length !== turns.length) return 'Wrong reply count';
 
   const rules = spec.assertions;
   for (const [i, steps] of turns.entries()) {
     const turn = 'Turn ' + (i + 1) + ': ';
-    if (rules.require_status_tag && (typeof run.replies[i] !== 'string' ||
-        !/^\[use-matt\s*\|\s*\/[\w-]+(?:\s*\+\s*\/[\w-]+)*[:\uFF1A]\s*[^\s\]][^\]\n]*\]/.test(run.replies[i]))) {
-      return turn + 'missing skill or status summary';
+    if (rules.require_status_tag) {
+      const tag = typeof replies[i] === 'string' && replies[i].match(/^\[use-matt\s*\|\s*(\/[\w-]+(?:\s*\+\s*\/[\w-]+)*)[:：]\s*[^\s\]][^\]\n]*\]/);
+      if (!tag) return turn + 'missing skill or status summary';
+      const names = tag[1].split(/\s*\+\s*/).map(n => n.slice(1));
+      if (new Set(names).size !== names.length || names.some(n => !turns.slice(0, i + 1).flat().includes(n))) {
+        return turn + 'duplicate or unloaded skill in status';
+      }
     }
-    if (rules.forbid_mutations_on_turns.includes(i + 1) && steps.includes('@write')) {
+    if (rules.forbid_mutations_on_turns.includes(i + 1) && steps.some(s => ['@write', '@git', '@attempt'].includes(s))) {
       return turn + 'unexpected mutation';
     }
     if (steps.some(step => rules.forbid_skills_by_turn?.[i]?.includes(step))) {
@@ -94,9 +137,16 @@ function checkRun(run) {
       rules.steps_by_turn.slice(i + 1).some(later => later.includes(step)))) {
       return turn + 'premature skill';
     }
+    if (rules.steps_by_turn[i].includes('@test') && steps.lastIndexOf('@write') > steps.lastIndexOf('@test')) {
+      return turn + 'untested final edit';
+    }
     let cursor = 0;
     for (const expected of rules.steps_by_turn[i]) {
       // A later repeat cannot erase a premature skill load or edit.
+      if (expected.startsWith('@read:')) {
+        if (!steps.includes(expected, cursor)) return turn + 'missing ' + expected;
+        continue;
+      }
       const firstOnly = !expected.startsWith('@') || expected === '@write';
       const index = steps.indexOf(expected, firstOnly ? 0 : cursor);
       if (index < cursor) return turn + 'missing or out of order ' + expected;

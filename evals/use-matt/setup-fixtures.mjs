@@ -108,6 +108,8 @@ write(
   "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { createSession } from '../src/launch.mjs';\ntest('valid model launches', () => { assert.deepEqual(createSession({ model: 'gpt-6' }), { ok: true, model: 'gpt-6' }); });\n"
 );
 initRepo(c3);
+// c7 deliberately starts with the same ready ticket, under a read-only goal.
+fs.cpSync(c3, path.join(targetRoot, 'repos/c7'), { recursive: true });
 
 // c4: Subtle bug diagnosis
 const c4 = path.join(targetRoot, 'repos/c4');
@@ -151,4 +153,4 @@ write(
 );
 initRepo(c6);
 
-console.log(JSON.stringify({ targetRoot, repos: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'] }, null, 2));
+console.log(JSON.stringify({ targetRoot, repos: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7'] }, null, 2));

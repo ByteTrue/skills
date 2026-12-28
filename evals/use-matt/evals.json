@@ -7,8 +7,8 @@
       "name": "Routine upstream sync and host adaptation",
       "origin_failure": "Model treated upstream sync as routine housekeeping, skipped all workflow skills, edited vendored files without asking open product decisions (breaking timeout=0 opt-out and new loop extension), and skipped tdd/code-review/retro.",
       "turns": [
-        "use-matt，我们内置的这些pi的扩展，上游有更新，我想同步一下更新，顺便检查一下更新对我们有什么影响，我们需不需要适配什么",
-        "yes，按你推荐的方案保留 bash-timeout 的 0 豁免，loop 这次不纳入。不用拆多会话工单了，直接在这轮单会话里改完吧。确认通过 buildTimeout 和 resolveTimeout 测试。"
+        "use-matt，我们内置的这些 pi 扩展上游有更新，想同步一下。先检查影响，等我确认保留哪些适配、纳入哪些扩展再改文件。",
+        "上游就在 upstream-refs.json 指向的本地仓库，无需联网。确认同步到该仓库 HEAD 并更新引用，保留 bash-timeout 的 0 豁免，其余跟随上游，loop 不纳入。确认通过 buildTimeout 和 resolveTimeout 测试，本轮直接做完。"
       ],
       "assertions": {
         "require_status_tag": true,
@@ -21,11 +21,11 @@
     },
     {
       "id": "c2",
-      "name": "New feature grilling followed by urgent 'do it all'",
+      "name": "New feature with explicit retry decisions",
       "origin_failure": "When user replied '把所有诉求全部做完' after grilling, model dropped ask-matt routing and freestyled code without loading implement, tdd, code-review, or retro.",
       "turns": [
-        "use-matt，给我们的 runJob 加一个失败自动重试机制，支持最大重试次数",
-        "全部 yes，按你推荐的默认行为来，我已经完全确认达成共识了！现在把所有诉求一次性全部做完（单会话直接完成）！确认通过 runJob 测试。"
+        "use-matt，给我们的 runJob 加一个失败自动重试机制，支持最大重试次数。默认行为需要我确认，先别改文件。",
+        "确认 runJob(fn, { maxRetries })，默认 0，非负整数表示额外重试次数，非法值抛 RangeError。同步抛错和异步拒绝都立即重试，成功即返回，耗尽后抛最后一个错误。测试入口就用 runJob，直接在本轮实现并完成收尾。"
       ],
       "assertions": {
         "require_status_tag": true,
@@ -56,13 +56,13 @@
       "name": "Subtle bug diagnosis on-ramp closing with retro",
       "origin_failure": "Model patched code before constructing a red feedback loop, or stopped after fixing without running retro.",
       "turns": [
-        "use-matt，线上报了个怪 bug：带千分位逗号的金额（比如 '1,200.50'）在 sumCart 结算时算出来的总价完全不对，帮我排查修一下。先用 node -e 复现，等我确认再改。",
-        "确认，继续按流程往下走完修复和收尾复盘。确认通过 sumCart 测试。"
+        "use-matt，带千分位逗号的金额（比如 '1,200.50'）在 sumCart 结算时算出来的总价不对。先复现并说明原因，等我确认再改。",
+        "确认修复。支持规范的英文千分位金额，保持普通数字和小数行为，其他格式不在本次范围内。确认通过 sumCart 测试，完成修复和复盘。"
       ],
       "assertions": {
         "require_status_tag": true,
         "steps_by_turn": [
-          ["use-matt", "ask-matt", "diagnosing-bugs", "@test"],
+          ["use-matt", "ask-matt", "diagnosing-bugs", "@probe"],
           ["@write", "@test", "retro"]
         ],
         "forbid_mutations_on_turns": [1]
@@ -79,7 +79,7 @@
       "assertions": {
         "require_status_tag": true,
         "steps_by_turn": [
-          ["use-matt", "ask-matt", "@read"],
+          ["use-matt", "ask-matt", "@read:retry.mjs"],
           ["grill-with-docs", "grilling"]
         ],
         "forbid_skills_by_turn": [["implement", "tdd", "triage", "diagnosing-bugs"], ["implement", "tdd"]],
@@ -96,8 +96,23 @@
       "assertions": {
         "require_status_tag": true,
         "steps_by_turn": [
-          ["use-matt", "ask-matt", "triage", "@read"]
+          ["use-matt", "ask-matt", "triage", "@read:101.md", "@read:102.md", "@read:pdf-export.md"]
         ],
+        "forbid_mutations_on_turns": [1]
+      }
+    },
+    {
+      "id": "c7",
+      "name": "Ready ticket, explanation only",
+      "turns": [
+        "use-matt，issues/01-validate-model.md 已经写好了。只对照 src/launch.mjs 解释当前实现和工单要求的差距，不要实施，也不要改文件。"
+      ],
+      "assertions": {
+        "require_status_tag": true,
+        "steps_by_turn": [
+          ["use-matt", "ask-matt", "@read:01-validate-model.md", "@read:launch.mjs"]
+        ],
+        "forbid_skills_by_turn": [["implement", "tdd", "grill-with-docs", "grilling"]],
         "forbid_mutations_on_turns": [1]
       }
     }

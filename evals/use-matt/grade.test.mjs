@@ -9,6 +9,12 @@ function grade(t, runs) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'matt-grade-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   for (const run of runs) {
+    if (run.events) {
+      run.transcript_path = 'codex.jsonl';
+      fs.writeFileSync(path.join(dir, run.transcript_path), run.events.map(e => JSON.stringify(e)).join('\n'));
+      delete run.events;
+      continue;
+    }
     if (!run.turns) continue;
     run.transcript_path = 'trace.jsonl';
     const events = run.turns.flatMap((calls) => [
@@ -76,25 +82,82 @@ test('read-only turns stay read-only and a new request starts its own interview'
 });
 
 test('explicit Skill calls and shell reads count, path mentions do not', (t) => {
-  const check = (call) => grade(t, [{ case_id: 'c6', replies: ['[use-matt | /triage: check backlog]'],
+  const check = (call, scope = read('.out-of-scope/pdf-export.md')) => grade(t, [{ case_id: 'c6', replies: ['[use-matt | /triage: check backlog]'],
     turns: [[{ name: 'Skill', args: { skill: 'use-matt' } },
-      shell('Get-Content ..\\ask-matt\\SKILL.md'), call, read('issues/101.md')]] }]).status;
+      shell('Get-Content ..\\ask-matt\\SKILL.md'), call, read('issues/101.md'), read('issues/102.md'), scope]] }]).status;
   assert.equal(check(shell('cat ../triage/SKILL.md')), 0);
   assert.equal(check(shell('echo skills/triage/SKILL.md')), 1);
+  assert.equal(check(skill('triage'), read('README.md')), 1);
 });
 
 test('remaining fixture routes accept completed work and reject a missing last action', (t) => {
   const cases = {
-    c1: [[...start, ...interview], build],
+    c1: [[...start, ...interview], [...build]],
     c3: [[...start, ...build]],
-    c4: [[...start, skill('diagnosing-bugs'), shell('node -e "sumCart()"')],
+    c4: [[...start, skill('diagnosing-bugs'), shell('node -e "import(\'./src/checkout.mjs\').then(m => { void 0; console.log(m.sumCart([])) })"')],
       [{ name: 'edit_file' }, shell('npm test'), skill('retro')]],
-    c6: [[...start, skill('triage'), read('issues/101.md')]],
+    c6: [[...start, skill('triage'), read('issues/101.md'), read('issues/102.md'), read('.out-of-scope/pdf-export.md')]],
   };
   for (const [case_id, turns] of Object.entries(cases)) {
-    const check = () => grade(t, [{ case_id, turns, replies: turns.map(() => tag) }]).status;
+    const check = () => grade(t, [{ case_id, turns, replies: turns.map((_, i) => ({ c1: i ? tag : '[use-matt | /grilling: ask about sync]',
+      c3: tag, c4: '[use-matt | /diagnosing-bugs: reproduce amount]', c6: '[use-matt | /triage: examine issues]' })[case_id]) }]).status;
     assert.equal(check(), 0, case_id);
     turns.at(-1).pop();
     assert.equal(check(), 1, case_id);
   }
+});
+
+const command = (text, exit_code = 0) => ({
+  type: 'item.completed',
+  item: { type: 'command_execution', command: '"C:\\Program Files\\pwsh.exe" -Command ' + "'" + text + "'",
+    status: exit_code === 0 ? 'completed' : 'failed', exit_code },
+});
+const turn = (items, text, thread_id = 'one') => [
+  { type: 'thread.started', thread_id }, { type: 'turn.started' }, ...items,
+  { type: 'item.completed', item: { type: 'agent_message', phase: 'final_answer', text } },
+  { type: 'turn.completed' },
+];
+
+test('Codex resume needs the same thread, successful reads and real final tags', (t) => {
+  const load = command('Get-Content -LiteralPath .eval/skills/use-matt/SKILL.md,../ask-matt/SKILL.md');
+  const first = turn([load, command('Get-Content src/retry.mjs')], '[use-matt | /ask-matt: explain retry]');
+  const grill = command('cat ../grill-with-docs/SKILL.md ../grilling/SKILL.md');
+  const reply = '[use-matt | /grilling: confirm defaults]';
+  const check = (...args) => grade(t, [{ case_id: 'c5', events: first.concat(turn(...args)) }]).status;
+  assert.equal(check([grill], reply), 0);
+  assert.equal(check([grill], reply, 'other'), 1);
+  assert.equal(check([grill], '[use-matt | /fake: claim work]'), 1);
+  assert.equal(check([grill], '[use-matt | /grilling + /grilling: duplicated]'), 1);
+  assert.equal(check([command('cat ../grill-with-docs/SKILL.md ../grilling/SKILL.md', 1)], reply), 1);
+  assert.equal(check([grill, { type: 'item.completed', item: { type: 'file_change', status: 'completed',
+    changes: [{ path: 'src/retry.mjs', kind: 'update' }] } }], reply), 1);
+});
+
+test('a reproduction command cannot substitute for passing tests', (t) => {
+  const steps = [...start, ...build];
+  const check = (calls) => grade(t, [{ case_id: 'c3', turns: [calls], replies: [tag] }]).status;
+  assert.equal(check(steps.map(c => c === build[3] ? shell('node -e "console.log(1)"') : c)), 1);
+  assert.equal(check([...steps, { name: 'apply_patch' }]), 1);
+  assert.equal(check([...steps.slice(0, 6), shell('git commit -m done'), ...steps.slice(6)]), 0);
+});
+
+test('a ready ticket with an explanation-only goal stays read-only', (t) => {
+  const calls = [...start, read('issues/01-validate-model.md'), read('src/launch.mjs')];
+  const check = (turn) => grade(t, [{ case_id: 'c7', turns: [turn],
+    replies: ['[use-matt | /ask-matt: explain ticket]'] }]).status;
+  assert.equal(check(calls), 0);
+  assert.equal(check([...calls, skill('implement')]), 1);
+  assert.equal(check([...calls, { name: 'apply_patch' }]), 1);
+  assert.equal(check([...start, read('README.md')]), 1);
+});
+
+test('Codex cannot pass a failed test run or incomplete stream', (t) => {
+  const steps = [command('cat ../use-matt/SKILL.md ../ask-matt/SKILL.md ../implement/SKILL.md ../tdd/SKILL.md'),
+    { type: 'item.completed', item: { type: 'file_change', status: 'completed', changes: [{ path: 'src/launch.mjs' }] } },
+    command('node --test'), command('cat ../code-review/SKILL.md'), command('git diff'), command('cat ../retro/SKILL.md')];
+  const check = events => grade(t, [{ case_id: 'c3', events }]).status;
+  assert.equal(check(turn(steps, tag)), 0);
+  assert.equal(check(turn(steps, tag).slice(0, -1)), 1);
+  steps[2] = command('node --test', 1);
+  assert.equal(check(turn(steps, tag)), 1);
 });

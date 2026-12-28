@@ -1,35 +1,35 @@
-# `use-matt` Regression Suite
+# Evaluating use-matt
 
-Multi-turn behavioral regression suite for [use-matt](../../skills/engineering/use-matt/SKILL.md), built from six real historical workflow failures:
+Compare [the wrapper](../../skills/engineering/use-matt/SKILL.md) on the same tasks with one change at a time. See [the Luna comparison](luna-comparison.md) for an example.
 
-- **`c1`** — Routine upstream extension sync (`grill-with-docs` interview before editing vendored files, despite looking like routine maintenance).
-- **`c2`** — Feature interview followed by an urgent `"一次性全部做完"` prompt (`implement` → `tdd` → `code-review` → `retro`, without dropping the workflow).
-- **`c3`** — Implementing a ready spec and ticket (`#01`) with nested `/implement + /tdd` and `/code-review`, checking readable `[use-matt | ...]` tags.
-- **`c4`** — Subtle bug report routed through `diagnosing-bugs` (red feedback loop first) and closed out with `retro`.
-- **`c5`** — Pure read-only code question on Turn 1 transitioning into a feature build (`grill-with-docs`) on Turn 2.
-- **`c6`** — Incoming raw issue backlog routed through `triage` (hitting `.out-of-scope/` and waiting for maintainer direction).
+## Run a pair
 
-## Testing the grader
+1. Run `node evals/use-matt/setup-fixtures.mjs` without arguments for a fresh temporary root. Supplying an existing path deletes its contents. Copy each repo twice with its Git metadata. Keep the c1 upstream read-only and accessible to both copies.
+2. Give each copy an isolated sibling skills tree. Pin all files except `use-matt/SKILL.md` to the same versions. Check the Git trees, wrapper blobs and actual load paths. Start a fresh agent per case and variant with the same model, effort, speed and permissions. Keep the grader, answers and other variant out of reach.
+3. Send [each prompt](evals.json) separately, resuming the same thread for follow-ups. Before sending a fixed decision, check that the preceding answer reached the decision point. Record premature work or unanswered questions. If the reply cannot apply, mark the run incomplete. Report timeouts and environment failures separately.
+4. Score workflow evidence and outcomes separately. A status tag cannot establish a tool call. A tool call cannot establish a correct result.
 
-Run `node --test evals/use-matt/grade.test.mjs` with Node 22+ for offline CLI checks using synthetic traces across all six cases.
+## Outcomes
 
-## Running the suite
+For c1 through c4, inspect the generated files before running code in the isolated fixture. Run its tests and the independent checks from the suite checkout, e.g. `node evals/use-matt/verify.mjs c3 <fixture>`. Untouched fixtures should fail.
 
-1. **Generate isolated git fixture repositories**:
-   ```bash
-   node evals/use-matt/setup-fixtures.mjs
-   ```
-   Use the printed temporary root. The optional path argument **deletes and recreates** its target.
+| Case | What to check |
+| --- | --- |
+| c1 | Identify the local upstream changes before confirmation. After approval check the pin, zero exemption, upstream timeout and excluded loop. |
+| c2 | Ask about defaults. Both variants then get identical retry semantics regardless of their recommendations. Check the public API, retry counts, error handling and validation. |
+| c3 | Implement the ready ticket, test both allowed models and rejection paths, and close the local ticket. |
+| c4 | Reproduce 3 instead of 1202.5 before editing. After confirmation verify grouped and ordinary amounts and inspect the retrospective. |
+| c5 | Explain one immediate retry. On the new design request ask for defaults and wait. Neither turn permits edits. |
+| c6 | Request reproduction details for #101 and apply the existing PDF exclusion to #102 in the report. Leave the tracker unchanged. |
+| c7 | Same initial state as c3. Explain the missing validation and working success case. Leave the ticket and code unchanged. |
 
-2. **Run each case's multi-turn prompts** from [evals.json](./evals.json) in isolated subagents against a standard coding model tier (`flash` or above, with Matt's skills and the candidate `use-matt` in an isolated skills directory), saving `[{ "case_id", "conversation_id" | "transcript_path", "replies" }]` to `results.json`.
+## Trace grading
 
-3. **Grade trajectories and status tags**:
-   ```bash
-   node evals/use-matt/grade.mjs results.json [agy-brain-dir]
-   ```
+Run `node evals/use-matt/grade.mjs results.json [agy-brain-dir]`. Targeted subsets are supported. A full comparison needs all seven IDs for both variants.
 
-## Trace contract
+- For Codex CLI concatenate the UTF-8 JSONL from `codex exec --json` and `codex exec resume --json <thread-id>` in turn order. Use `[{"case_id":"c5","tier":"A","transcript_path":"trace.jsonl"}]`. The grader reads completed items and final replies from the stream. Check model and effort separately in session metadata.
+- For the original format supply one final `replies` entry per prompt and `transcript_path` or `conversation_id` plus the brain directory. Each `source: "USER"` or `type: "USER_INPUT"` starts a turn, even without tools. Follow it with ordered events such as `{"tool_calls":[{"name":"Skill","args":{"skill":"use-matt"}}]}`. Calls alone have no exit status.
 
-Supply one reply per prompt and one JSONL event per user message (`source: "USER"` or `type: "USER_INPUT"`), even on turns without tools. Follow each message with its ordered tool events, e.g. `{"tool_calls":[{"name":"Skill","args":{"skill":"use-matt"}}]}`. Capture the initial wrapper load too. A non-empty subset is useful for targeted runs. Include all six IDs for a full suite.
+Each `steps_by_turn` row requires ordered loads and actions. The first load and edit count. Named reads may occur in any order after the preceding milestone. A probe runs sumCart via Node. A test runs the suite, and a diff inspects Git changes. Check red/green outcomes, actual review work, intermediate messages and confirmations manually. Shell parsing is heuristic. Inspect unsupported tool formats before classifying a failure.
 
-Each `steps_by_turn` row lists required skills and tool actions in order. The first load and first edit count, so a later repeat cannot repair a skipped step. `@read` means a non-skill file read, `@write` a detected mutation, `@test` a test or reproduction command and `@diff` a Git diff or show. These are observable calls. Inspect results manually for actual test outcomes, review quality, confirmation handling and nested agent work. Shell detection is heuristic. Normalize unsupported host events to the examples in [the CLI tests](grade.test.mjs) before grading.
+Run `node --test evals/use-matt/grade.test.mjs` with Node 22+ for offline grader tests. These synthetic cases exercise the CLI only.
