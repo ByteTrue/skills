@@ -1,6 +1,6 @@
 # Evaluating use-matt
 
-Compare [the wrapper](../../skills/engineering/use-matt/SKILL.md) on the same tasks with one change at a time. See [the Luna comparison](luna-comparison.md) for an example.
+Compare [the wrapper](../../skills/engineering/use-matt/SKILL.md) on the same tasks with one change at a time. See [the initial Luna comparison](luna-comparison.md) and [the shorter prompt comparison](short-prompts.md).
 
 ## Run a pair
 
