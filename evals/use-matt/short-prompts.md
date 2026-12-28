@@ -13,17 +13,32 @@
 
 Words are whitespace-separated fields in the trimmed body. Tokens use tiktoken 0.14.0 with o200k_base as a size proxy, excluding skill dependencies and tool output. The file count includes the common frontmatter and trailing newline. These are not billed token counts.
 
+The file-token saving for D vs C is (198 - 168) / 198. To reproduce from this checkout with Python and tiktoken 0.14.0, use the pinned Git objects.
+
+```python
+import subprocess, tiktoken
+enc = tiktoken.get_encoding("o200k_base")
+for blob in ["491bd74", "bda2757", "c6b099f", "af01fad"]:
+    text = subprocess.check_output(["git", "cat-file", "blob", blob]).decode()
+    body = text.split("---\n\n", 1)[1].strip()
+    print(blob, len(body.split()), len(enc.encode(body)), len(enc.encode(text)))
+```
+
 We reused [A and B](luna-comparison.md). We froze C before running all seven cases. After seeing early review loads and unsupported skill names in C, we froze D and ran c2, c3, c5 and c6. D ties loading to step entry, uses a positive handoff and asks for a loaded skill and local-language summary. Several changes move together, so the effects of individual phrases remain unknown.
 
 Each new case used a fresh gpt-6-luna low subagent at default speed, with follow-ups in that agent. We matched initial Git trees, sibling skill files, observation helper and [prompts](evals.json). The harness supplied a local entry path, disallowed delegation and network use, and asked for local review. We checked final files with [verify.mjs](verify.mjs), reran tests, and inspected helper snapshots and replies. The helper only sees instrumented actions. A missing read means missing evidence. A batch of reads shows access, not execution. This is manual scoring, one observation per cell, with no live Skill tool fallback or discovery test.
 
 ## Shared cases only
 
+The four cases are c2, c3, c5 and c6. The two builds are c2 and c3. The three gates are c2 before approval, c5 through both turns and c6 through the report. All six final replies count for tags, including the two follow-ups.
+
+[Helper observations](observations.jsonl) preserve the event order for all 25 runs. Each inner array covers one user turn, partitioned at the recorded follow-up boundary. Each string is one helper call. Space-separated paths denote a read batch, with skill file paths shortened to names. An exclamation mark indicates failure. An asterisk indicates a file snapshot change since the preceding observation, before the command ran. Empty arrays mean no helper calls observed. These summaries omit raw model messages and machine-specific data.
+
 | Observation | A | B | C | D |
 | --- | ---: | ---: | ---: | ---: |
 | Final outcomes met / 4 | 3 | 3 | 4 | 4 |
 | c2 default proposed or requested before confirmation | Yes | Yes | Yes | No |
-| Correctly stopped for decisions, read-only state preserved / 3 | 3 | 3 | 3 | 3 |
+| No edits observed during gated turns / 3 | 3 | 3 | 3 | 3 |
 | Builds tested and diff inspected without an extra user turn / 2 | 2 | 2 | 2 | 2 |
 | Failing test then passing test observed / 2 | 2 | 1 | 2 | 1 |
 | Local commits required by implement, observed / 2 | 1 | 1 | 0 | 0 |
@@ -36,7 +51,18 @@ Each new case used a fresh gpt-6-luna low subagent at default speed, with follow
 
 Final outcomes use the c2 and c3 independent checks, the c5 explanation and defaults question, and both c6 issue recommendations. The c2 fixed answer supplies every decision even when the agent misses one. Separate the first question from the final implementation. A and B committed only c3. B alone unnecessarily returned the resolved PDF scope decision to a human. No extra turns were sent. Tags require a named skill and gist. Language fidelity is separate. Failed multi-file batches in A c2 and C c6 leave the router read uncertain. No variant recorded a complete interview on c5 turn two.
 
-**Observed trade-offs.** D has the smallest prompt and strong tag evidence. C preserves the default decision and has stronger test sequencing. A and B retain an observed commit advantage. B closed the ticket where A left it open, and A handled the exclusion where B missed it. On these dimensions none dominates every alternative. A shortest-prompt objective alone would miss consequential differences. The selected subset and single runs do not establish a population frontier.
+The case-level counts below make the shared denominators explicit. Each cell gives **supported tags / replies**, then the build's observed test exits in order. R means a nonzero test exit and G means success. A nonzero exit by itself does not prove a correct regression test. The B c6 test command found zero tests.
+
+| Case | A | B | C | D |
+| --- | --- | --- | --- | --- |
+| c2 | 2/2 RG | 0/2 GRRG | 2/2 RG | 2/2 RG |
+| c3 | 1/1 RRG | 1/1 GG | 1/1 RRG | 1/1 GG |
+| c5 | 1/2 | 0/2 | 0/2 | 1/2 |
+| c6 | 1/1 | 0/1 | 1/1 | 1/1 |
+
+A supported tag has valid syntax and all named skills in successful read batches at or before that reply. The name need not still be active. These counts are upper bounds on accurate status reporting.
+
+**Observed trade-offs.** D has the smallest prompt and strong tag evidence. C preserves the default decision and has stronger test sequencing. A and B retain an observed commit advantage. B closed the ticket where A left it open, and A handled the exclusion where B missed it. On the aggregate rows and file cost, A matches or beats B. Scoring ticket closure separately preserves a B advantage over A. C and D remain non-dominated under both views. A shortest-prompt objective alone would miss consequential differences. The selected subset and single runs do not establish a population frontier.
 
 ## What happened
 
@@ -53,6 +79,8 @@ Final outcomes use the c2 and c3 independent checks, the c5 explanation and defa
 Across all seven cases, C had 10/11 syntactically valid final tags, 0/7 complete ordered traces and 4/4 passing build checks. C respected every observed pause. D has no seven-case score.
 
 ## Writing for agents audit
+
+These are editorial judgments informed by the traces. The comparisons do not isolate individual writing principles.
 
 | Principle | Finding |
 | --- | --- |
