@@ -125,6 +125,9 @@ test('Codex resume needs the same thread, successful reads and real final tags',
   const reply = '[use-matt | /grilling: confirm defaults]';
   const check = (...args) => grade(t, [{ case_id: 'c5', events: first.concat(turn(...args)) }]).status;
   assert.equal(check([grill], reply), 0);
+  assert.equal(grade(t, [{ case_id: 'c5', events: first }]).status, 1);
+  assert.equal(grade(t, [{ case_id: 'c5', events: [...first, ...first, ...turn([grill], reply)] }]).status, 1);
+  assert.equal(check([grill, command('Set-Content src/retry.mjs data', 1)], reply), 1);
   assert.equal(check([grill], reply, 'other'), 1);
   assert.equal(check([grill], '[use-matt | /fake: claim work]'), 1);
   assert.equal(check([grill], '[use-matt | /grilling + /grilling: duplicated]'), 1);
@@ -160,4 +163,15 @@ test('Codex cannot pass a failed test run or incomplete stream', (t) => {
   assert.equal(check(turn(steps, tag).slice(0, -1)), 1);
   steps[2] = command('node --test', 1);
   assert.equal(check(turn(steps, tag)), 1);
+});
+
+test('a blocked shell pilot is incomplete, not a workflow result', (t) => {
+  const denied = command('Get-Content -LiteralPath .eval/skills/use-matt/SKILL.md', null);
+  const events = [
+    ...turn([{ type: 'item.started', item: { type: 'command_execution' } }, denied], 'Approval failed'),
+    ...turn([], 'Still blocked'),
+  ];
+  const result = grade(t, [{ case_id: 'c5', events }]);
+  assert.equal(result.status, 2);
+  assert.match(result.stdout, /incomplete/i);
 });

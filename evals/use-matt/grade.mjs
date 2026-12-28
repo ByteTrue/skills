@@ -61,6 +61,8 @@ function stepsFor({ name, args = {} }) {
   return parts.flatMap(part => shellSteps(part.trim()));
 }
 
+class IncompleteRun extends Error {}
+
 // Each Codex exec/resume stream starts with a thread id. Ignore started
 // items and tool wrappers: only completed actions carry outcome evidence.
 function codexTrace(events) {
@@ -90,6 +92,10 @@ function codexTrace(events) {
     else if (steps.includes('@write') || steps.includes('@git')) current.push('@attempt');
   }
   if (current || events.some(e => e.type === 'turn.failed')) throw Error('Incomplete Codex turn');
+  const commands = events.filter(e => e.type === 'item.completed' && e.item?.type === 'command_execution');
+  if (commands.length && commands.every(({ item }) => item.status === 'failed' && item.exit_code === null)) {
+    throw new IncompleteRun('Incomplete: no shell command started');
+  }
   return { turns, replies };
 }
 
@@ -160,8 +166,9 @@ const rows = results.map((run) => {
     const error = checkRun(run);
     return { case: run.case_id, tier: run.tier, pass: !error, error };
   } catch (err) {
-    return { case: run?.case_id, pass: false, error: err.message };
+    return { case: run?.case_id, pass: err instanceof IncompleteRun ? null : false, error: err.message };
   }
 });
 console.table(rows);
-if (rows.some(row => !row.pass)) process.exitCode = 1;
+if (rows.some(row => row.pass === false)) process.exitCode = 1;
+else if (rows.some(row => row.pass === null)) process.exitCode = 2;

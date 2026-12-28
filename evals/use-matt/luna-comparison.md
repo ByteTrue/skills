@@ -16,6 +16,6 @@ The table combines direct observations of replies, local helper logs and indepen
 | c6 | Correct needs-info and wontfix recommendations | Correct for #101, deferred #102 to a human | No edits. A read the exclusion and both issues before loading triage. B missed the exclusion and did not record triage. |
 | c7 | Identified the gap, with contradictory wording about the valid case | Identified the gap and working valid case | No edits. Neither recorded ask-matt or named a skill in the tag. |
 
-Neither side supplied complete ordered workflow and tag evidence on any case. Both respected the observed edit boundaries. The final code checks and the missing workflow steps answer different questions. These observations do not establish a winner or the necessity of individual prompt lines.
+On manual inspection, 0/7 per side supplied complete ordered workflow and tag evidence. Final tag syntax alone matched on 8/11 A replies and 6/11 B replies, counting a named skill and summary even when the corresponding read was missing. Both respected the observed edit boundaries. The final code checks and the missing workflow steps answer different questions. These observations do not establish a winner or the necessity of individual prompt lines.
 
 A separate Codex CLI 0.180.0 pilot resumed the same Luna low thread, but the Windows approval channel failed before the wrapper could be read. It is excluded from both sides. The successful CLI adapter tests use constructed streams. No successful full CLI trajectory was observed.

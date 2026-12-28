@@ -25,9 +25,9 @@ For c1 through c4, inspect the generated files before running code in the isolat
 
 ## Trace grading
 
-Run `node evals/use-matt/grade.mjs results.json [agy-brain-dir]`. Targeted subsets are supported. A full comparison needs all seven IDs for both variants.
+Run `node evals/use-matt/grade.mjs results.json [agy-brain-dir]`. The grader accepts targeted subsets. Check the seven IDs and variant pairing separately. A shell-only blockage with all commands failing before launch produces a null result and exit 2. An assertion failure takes precedence with exit 1.
 
-- For Codex CLI concatenate the UTF-8 JSONL from `codex exec --json` and `codex exec resume --json <thread-id>` in turn order. Use `[{"case_id":"c5","tier":"A","transcript_path":"trace.jsonl"}]`. The grader reads completed items and final replies from the stream. Check model and effort separately in session metadata.
+- For Codex CLI concatenate the UTF-8 JSONL from `codex exec --json` and `codex exec resume --json <thread-id>` in turn order. Use `[{"case_id":"c5","tier":"A","transcript_path":"trace.jsonl"}]`. The grader reads completed items and final replies from the stream. The observed 0.180.0 streams had turn boundaries and no user text. Verify the input prompts, model and effort separately from the runner records.
 - For the original format supply one final `replies` entry per prompt and `transcript_path` or `conversation_id` plus the brain directory. Each `source: "USER"` or `type: "USER_INPUT"` starts a turn, even without tools. Follow it with ordered events such as `{"tool_calls":[{"name":"Skill","args":{"skill":"use-matt"}}]}`. Calls alone have no exit status.
 
 Each `steps_by_turn` row requires ordered loads and actions. The first load and edit count. Named reads may occur in any order after the preceding milestone. A probe runs sumCart via Node. A test runs the suite, and a diff inspects Git changes. Check red/green outcomes, actual review work, intermediate messages and confirmations manually. Shell parsing is heuristic. Inspect unsupported tool formats before classifying a failure.
