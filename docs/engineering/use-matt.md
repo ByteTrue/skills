@@ -10,7 +10,10 @@ Type `/use-matt`, or include `use-matt` (or ask to follow Matt’s workflow) in 
 
 ## Prerequisites
 
-Install Matt’s skills alongside [use-matt](../../skills/engineering/use-matt/SKILL.md) in the same skills directory so file-based hosts can load the instructions when no Skill tool exists. If your host requires manual invocation, the agent gives you the exact command.
+Install Matt’s skills alongside [use-matt](../../skills/engineering/use-matt/SKILL.md) in the same skills directory.
+
+- If the Skill tool cannot load a skill, the agent reads its file directly when your host allows it.
+- If your host requires manual invocation, the agent gives you the exact command.
 
 ## Automatic transitions, human decisions
 
